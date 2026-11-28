@@ -43,7 +43,7 @@ Window {
     property alias videoArea: videoArea;
     property alias lensCalib: lensCalib;
 
-    Material.theme: Material.Dark;
+    Material.theme: style === "light"? Material.Light : Material.Dark;
     Material.accent: Material.Blue;
 
     title: qsTr("Lens calibrator");

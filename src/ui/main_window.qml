@@ -45,7 +45,7 @@ Window {
         function propChanged() { settings.propChanged(sett); }
     }
 
-    Material.theme: Material.Dark;
+    Material.theme: style === "light"? Material.Light : Material.Dark;
     Material.accent: Material.Blue;
 
     function getApp(): App {
