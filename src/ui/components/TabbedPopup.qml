@@ -54,6 +54,7 @@ QQC.Popup {
                 QQC.TabButton {
                     Component.onCompleted: Qt.callLater(popup.resetTab);
                     text: qsTr(modelData);
+                    QQCM.Material.foreground: styleTextColor;
                     font: popup.font;
                     implicitHeight: popup.itemHeight;
                     padding: 0;
