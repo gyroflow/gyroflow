@@ -151,14 +151,19 @@ mod inference {
     fn wgpu_backend() -> burn::tensor::wgpu::wgpu::Backend { burn::tensor::wgpu::wgpu::Backend::Metal }
     #[cfg(not(target_vendor = "apple"))]
     fn wgpu_backend() -> burn::tensor::wgpu::wgpu::Backend { burn::tensor::wgpu::wgpu::Backend::Vulkan }
-    // cubecl keeps the kernels it compiled and the results of tuning them (seconds to tens of seconds on first use) in a
-    // cache: in Gyroflow's data directory, not in the working directory or a Cargo `target/` above it (its default)
+    // cubecl keeps the results of tuning kernels and the SPIR-V it compiled (seconds to tens of seconds on first use) in a
+    // cache: in Gyroflow's data directory, not in the working directory or a Cargo `target/` above it (its default).
+    // Compiled kernels are kept only with `compilation.cache`, off by default (gmflow compiled its ~90 kernels at every
+    // start). Each is stored under the build id of the program that compiled it, so another build of Gyroflow never
+    // loads it and compiles its own; nothing removes the older builds' entries. WGSL (Apple) the driver compiles at every
+    // start, so there it keeps only the tuning results
     #[cfg(not(target_os = "ios"))]
     fn set_kernel_cache() {
         use burn::cubecl::config::{ CacheConfig, CubeClRuntimeConfig, RuntimeConfig };
         // Its CUBECL_* environment variables still apply
         let mut config = CubeClRuntimeConfig::default().override_from_env();
         config.environment.path = CacheConfig::Directory(crate::settings::data_dir().join("ai_models").join("gpu_cache"));
+        config.compilation.cache = true;
         if !CubeClRuntimeConfig::try_set(config) {
             log::debug!("gmflow: cubecl was configured already, keeping its kernel cache location");
         }
