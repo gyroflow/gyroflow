@@ -621,7 +621,7 @@ struct CoopKernel {
 
 impl KernelMetadata for CoopKernel {
     fn id(&self) -> KernelId {
-        KernelId::new::<Self>().info((self.shape, self.tile, self.opts))
+        KernelId::new::<Self>().with_info((self.shape, self.tile, self.opts))
     }
 
     fn address_type(&self) -> ElemType {

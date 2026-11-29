@@ -155,7 +155,7 @@ mod inference {
     // cache: in Gyroflow's data directory, not in the working directory or a Cargo `target/` above it (its default)
     #[cfg(not(target_os = "ios"))]
     fn set_kernel_cache() {
-        use burn::cubecl::config::{ CubeClRuntimeConfig, RuntimeConfig, cache::CacheConfig };
+        use burn::cubecl::config::{ CacheConfig, CubeClRuntimeConfig, RuntimeConfig };
         // Its CUBECL_* environment variables still apply
         let mut config = CubeClRuntimeConfig::default().override_from_env();
         config.environment.path = CacheConfig::Directory(crate::settings::data_dir().join("ai_models").join("gpu_cache"));

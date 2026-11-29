@@ -935,7 +935,7 @@ checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
 [[package]]
 name = "burn"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-core",
  "burn-linalg",
@@ -951,14 +951,14 @@ dependencies = [
 [[package]]
 name = "burn-autodiff"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-std",
  "derive-new",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "num-traits 0.2.19",
- "parking_lot 0.12.5",
+ "parking_lot 0.13.0",
  "portable-atomic",
  "spin",
 ]
@@ -966,13 +966,13 @@ dependencies = [
 [[package]]
 name = "burn-backend"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-std",
  "cubecl",
  "derive-new",
  "enumset",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "log",
  "num-traits 0.2.19",
  "oneshot",
@@ -985,7 +985,7 @@ dependencies = [
 [[package]]
 name = "burn-backend-extension"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -995,7 +995,7 @@ dependencies = [
 [[package]]
 name = "burn-core"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-backend-extension",
@@ -1013,7 +1013,7 @@ dependencies = [
  "burn-wgpu",
  "derive-new",
  "half",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "log",
  "num-traits 0.2.19",
  "rand 0.10.4",
@@ -1026,7 +1026,7 @@ dependencies = [
 [[package]]
 name = "burn-cpu"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-cubecl",
@@ -1037,7 +1037,7 @@ dependencies = [
 [[package]]
 name = "burn-cubecl"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-cubecl-fusion",
@@ -1045,6 +1045,7 @@ dependencies = [
  "burn-ir",
  "burn-std",
  "cubecl",
+ "cubecl-common",
  "cubek",
  "derive-new",
  "futures-lite",
@@ -1056,7 +1057,7 @@ dependencies = [
 [[package]]
 name = "burn-cubecl-fusion"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-fusion",
@@ -1066,7 +1067,7 @@ dependencies = [
  "cubecl",
  "cubek",
  "derive-new",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "serde",
  "spin",
 ]
@@ -1074,7 +1075,7 @@ dependencies = [
 [[package]]
 name = "burn-cuda"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-cubecl",
@@ -1085,10 +1086,11 @@ dependencies = [
 [[package]]
 name = "burn-derive"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-einsum",
  "derive-new",
+ "proc-macro-crate",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -1097,7 +1099,7 @@ dependencies = [
 [[package]]
 name = "burn-dispatch"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-autodiff",
  "burn-backend",
@@ -1113,12 +1115,12 @@ dependencies = [
 [[package]]
 name = "burn-einsum"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 
 [[package]]
 name = "burn-flex"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-ir",
@@ -1135,23 +1137,22 @@ dependencies = [
 [[package]]
 name = "burn-fusion"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-ir",
  "burn-std",
  "derive-new",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "log",
  "serde",
  "spin",
- "tracing",
 ]
 
 [[package]]
 name = "burn-instrument"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-fusion",
  "burn-instrument-macros",
@@ -1167,7 +1168,7 @@ dependencies = [
 [[package]]
 name = "burn-instrument-macros"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1177,18 +1178,18 @@ dependencies = [
 [[package]]
 name = "burn-ir"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-std",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "serde",
 ]
 
 [[package]]
 name = "burn-linalg"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-core",
  "burn-cubecl",
@@ -1201,7 +1202,7 @@ dependencies = [
 [[package]]
 name = "burn-nn"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-core",
  "burn-linalg",
@@ -1211,13 +1212,13 @@ dependencies = [
 [[package]]
 name = "burn-optim"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-core",
  "burn-derive",
  "burn-pack",
  "derive-new",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "log",
  "num-traits 0.2.19",
  "serde",
@@ -1226,7 +1227,7 @@ dependencies = [
 [[package]]
 name = "burn-pack"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-std",
  "byteorder",
@@ -1237,7 +1238,7 @@ dependencies = [
 [[package]]
 name = "burn-remote"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-fusion",
@@ -1259,7 +1260,7 @@ dependencies = [
 [[package]]
 name = "burn-rocm"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-cubecl",
@@ -1270,13 +1271,13 @@ dependencies = [
 [[package]]
 name = "burn-router"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-fusion",
  "burn-ir",
  "burn-std",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "log",
  "portable-atomic",
  "serde",
@@ -1286,7 +1287,7 @@ dependencies = [
 [[package]]
 name = "burn-signal"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-autodiff",
  "burn-core",
@@ -1299,7 +1300,7 @@ dependencies = [
 [[package]]
 name = "burn-std"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "ahash",
  "bytemuck",
@@ -1310,7 +1311,7 @@ dependencies = [
  "data-encoding",
  "derive-new",
  "half",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "num-traits 0.2.19",
  "rand 0.10.4",
  "rand_distr",
@@ -1324,14 +1325,14 @@ dependencies = [
 [[package]]
 name = "burn-store"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-core",
  "burn-pack",
  "byteorder",
  "bytes",
  "half",
- "hashbrown 0.16.1",
+ "hashbrown 0.17.1",
  "memmap2",
  "regex",
  "safetensors",
@@ -1341,7 +1342,7 @@ dependencies = [
 [[package]]
 name = "burn-tensor"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-derive",
@@ -1357,7 +1358,7 @@ dependencies = [
 [[package]]
 name = "burn-vision"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "aligned-vec",
  "bon",
@@ -1378,7 +1379,7 @@ dependencies = [
 [[package]]
 name = "burn-wgpu"
 version = "0.23.0-pre.2"
-source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-aa57952d#3c6c655e5ba0ef449eea39b57215b1b794f68722"
+source = "git+https://github.com/AdrianEddy/burn.git?branch=diem%2Ffixes-826be49a#2c5128ad0390db0288832db091d5245f0d8fc63e"
 dependencies = [
  "burn-backend",
  "burn-cubecl",
@@ -1972,7 +1973,7 @@ dependencies = [
 [[package]]
 name = "cubecl"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cubecl-core",
  "cubecl-cpu",
@@ -1992,7 +1993,7 @@ dependencies = [
 [[package]]
 name = "cubecl-common"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bytemuck",
  "cfg_aliases",
@@ -2016,7 +2017,7 @@ dependencies = [
 [[package]]
 name = "cubecl-core"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bitflags 2.13.2",
  "bytemuck",
@@ -2046,7 +2047,7 @@ dependencies = [
 [[package]]
 name = "cubecl-cpp"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bytemuck",
  "cubecl-common",
@@ -2068,7 +2069,7 @@ dependencies = [
 [[package]]
 name = "cubecl-cpu"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bytemuck",
  "crossbeam-utils",
@@ -2090,7 +2091,7 @@ dependencies = [
 [[package]]
 name = "cubecl-cuda"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bytemuck",
  "cubecl-common",
@@ -2110,11 +2111,12 @@ dependencies = [
 [[package]]
 name = "cubecl-environment"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "async-channel",
  "backtrace",
  "branches",
+ "buildid",
  "bytemuck",
  "bytes",
  "cfg-if",
@@ -2143,12 +2145,13 @@ dependencies = [
  "wasm-bindgen-futures",
  "web-sys",
  "web-time",
+ "xxhash-rust",
 ]
 
 [[package]]
 name = "cubecl-hip"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bytemuck",
  "cubecl-common",
@@ -2181,7 +2184,7 @@ dependencies = [
 [[package]]
 name = "cubecl-ir"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bumpalo",
  "cubecl-common",
@@ -2212,7 +2215,7 @@ dependencies = [
 [[package]]
 name = "cubecl-llvm"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cc",
  "cubecl-core",
@@ -2232,7 +2235,7 @@ dependencies = [
 [[package]]
 name = "cubecl-macros"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "darling 0.24.1",
  "derive-new",
@@ -2249,7 +2252,7 @@ dependencies = [
 [[package]]
 name = "cubecl-macros-internal"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "darling 0.24.1",
  "inflections",
@@ -2261,7 +2264,7 @@ dependencies = [
 [[package]]
 name = "cubecl-metal"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "block2",
  "bytemuck",
@@ -2285,7 +2288,7 @@ dependencies = [
 [[package]]
 name = "cubecl-monitoring"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cfg_aliases",
  "cubecl-ir",
@@ -2298,10 +2301,9 @@ dependencies = [
 [[package]]
 name = "cubecl-opt"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cubecl-common",
- "cubecl-core",
  "cubecl-environment",
  "cubecl-ir",
  "derive-new",
@@ -2320,9 +2322,8 @@ dependencies = [
 [[package]]
 name = "cubecl-runtime"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
- "buildid",
  "bytemuck",
  "cfg-if",
  "cfg_aliases",
@@ -2339,6 +2340,7 @@ dependencies = [
  "itertools 0.15.0",
  "log",
  "md-5",
+ "num-traits 0.2.19",
  "pliron",
  "serde",
  "serde_json",
@@ -2351,9 +2353,8 @@ dependencies = [
 [[package]]
 name = "cubecl-server"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
- "buildid",
  "bytemuck",
  "cfg-if",
  "cfg_aliases",
@@ -2380,7 +2381,7 @@ dependencies = [
 [[package]]
 name = "cubecl-spirv"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "bitflags 2.13.2",
  "cubecl-common",
@@ -2403,7 +2404,7 @@ dependencies = [
 [[package]]
 name = "cubecl-std"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cubecl-common",
  "cubecl-core",
@@ -2420,7 +2421,7 @@ dependencies = [
 [[package]]
 name = "cubecl-tile"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "cubecl-core",
  "cubecl-ir",
@@ -2434,7 +2435,7 @@ dependencies = [
 [[package]]
 name = "cubecl-wgpu"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
  "ash",
  "bytemuck",
@@ -2466,9 +2467,8 @@ dependencies = [
 [[package]]
 name = "cubecl-zspace"
 version = "0.12.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-6c9af8de#7471b4e010ff2c6fd8980a4356f389b0365f5be2"
+source = "git+https://github.com/AdrianEddy/cubecl.git?branch=diem%2Ffixes-a29d3cd9#755c29709f0c387923a56ac84eac91fb775f2447"
 dependencies = [
- "derive-new",
  "serde",
  "smallvec",
 ]
@@ -2476,7 +2476,7 @@ dependencies = [
 [[package]]
 name = "cubek"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubek-attention",
@@ -2490,13 +2490,15 @@ dependencies = [
  "cubek-quant",
  "cubek-random",
  "cubek-reduce",
+ "cubek-rms-norm",
  "cubek-std",
+ "cubek-swiglu",
 ]
 
 [[package]]
 name = "cubek-attention"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "bytemuck",
  "cubecl",
@@ -2511,7 +2513,7 @@ dependencies = [
 [[package]]
 name = "cubek-attention-backward"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubek-matmul",
@@ -2523,13 +2525,14 @@ dependencies = [
 [[package]]
 name = "cubek-convolution"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "bytemuck",
  "cubecl",
  "cubecl-common",
  "cubecl-ir",
  "cubek-matmul",
+ "cubek-microkernel",
  "cubek-std",
  "half",
  "serde",
@@ -2538,7 +2541,7 @@ dependencies = [
 [[package]]
 name = "cubek-fft"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "thiserror 2.0.21",
@@ -2547,7 +2550,7 @@ dependencies = [
 [[package]]
 name = "cubek-interpolate"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubecl-common",
@@ -2561,9 +2564,8 @@ dependencies = [
 [[package]]
 name = "cubek-matmul"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
- "bytemuck",
  "cubecl",
  "cubecl-common",
  "cubecl-environment",
@@ -2577,7 +2579,7 @@ dependencies = [
 [[package]]
 name = "cubek-microkernel"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubek-std",
@@ -2587,7 +2589,7 @@ dependencies = [
 [[package]]
 name = "cubek-pool"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubecl-common",
@@ -2599,7 +2601,7 @@ dependencies = [
 [[package]]
 name = "cubek-quant"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubecl-common",
@@ -2611,7 +2613,7 @@ dependencies = [
 [[package]]
 name = "cubek-random"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubecl-common",
@@ -2627,25 +2629,49 @@ dependencies = [
 [[package]]
 name = "cubek-reduce"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubek-microkernel",
  "cubek-std",
  "half",
- "num-traits 0.2.19",
  "serde",
  "thiserror 2.0.21",
 ]
 
 [[package]]
+name = "cubek-rms-norm"
+version = "0.4.0-pre.2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
+dependencies = [
+ "cubecl",
+ "cubek-matmul",
+ "cubek-microkernel",
+ "cubek-std",
+ "serde",
+]
+
+[[package]]
 name = "cubek-std"
 version = "0.4.0-pre.2"
-source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-47e93a9a#c7e7168c9d82d2eda45b0a1ad992a28daf9c9dc2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
 dependencies = [
  "cubecl",
  "cubecl-common",
  "cubecl-environment",
+ "log",
+ "serde",
+]
+
+[[package]]
+name = "cubek-swiglu"
+version = "0.4.0-pre.2"
+source = "git+https://github.com/AdrianEddy/cubek.git?branch=diem%2Ffixes-fea6acdb#d29cc0ef4856ca6e5a82c5bad227684c9f75b58c"
+dependencies = [
+ "cubecl",
+ "cubek-matmul",
+ "cubek-microkernel",
+ "cubek-std",
  "serde",
 ]
 
@@ -5055,9 +5081,9 @@ dependencies = [
 
 [[package]]
 name = "macerator"
-version = "0.5.2"
+version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b4be71b21e0aef4b3501daad553781517339659fcb75d8bb4ba7e3a5672c1f34"
+checksum = "1ae7d29013a91eb42837b8670f8a1b1b4d2d2377592e337d6671e5b0ea65c2c0"
 dependencies = [
  "bytemuck",
  "cfg_aliases",
@@ -5070,9 +5096,9 @@ dependencies = [
 
 [[package]]
 name = "macerator-macros"
-version = "0.3.2"
+version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ceee53d1e5e6bb86d0ab5556b6342280784a5cd6a95cb42a3fcb48319651d8cd"
+checksum = "a8d927d5d465578f951764c5a6a19856eceeb064a040823b3ed1e5668712da3a"
 dependencies = [
  "darling 0.24.1",
  "proc-macro2",
