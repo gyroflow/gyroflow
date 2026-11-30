@@ -980,7 +980,11 @@ Item {
                 anchors.left: parent.left;
                 anchors.leftMargin: 10 * dpiScale;
                 spacing: 3 * dpiScale;
-                property real widthPadded: Math.ceil(width / (20 * dpiScale)) * (20 * dpiScale);
+                // The text width changes every frame (frame number, zoom %), which made
+                // middleButtons.willFit flip back and forth during playback. Only ever grow it.
+                property real maxWidth: 0;
+                onWidthChanged: maxWidth = Math.max(maxWidth, width);
+                property real widthPadded: Math.ceil(maxWidth / (20 * dpiScale)) * (20 * dpiScale);
                 Row {
                     BasicText {
                         text: timeline.timeAtPosition((vid.currentFrame + 1) / Math.max(1, vid.frameCount));
@@ -1198,7 +1202,9 @@ Item {
                     if (root.fullScreen == 2) {
                         main_window.visibility = Window.FullScreen;
                     } else {
-                        if (main_window.visibility == Window.FullScreen) main_window.visibility = Window.Windowed;
+                        // On mobile the main window is always fullscreen; "Windowed" would
+                        // shrink it to its initial geometry (e.g. the outer display on iPhone Duo).
+                        if (!isMobile && main_window.visibility == Window.FullScreen) main_window.visibility = Window.Windowed;
                     }
                 }
             }

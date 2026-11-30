@@ -3,11 +3,17 @@ Q_IMPORT_PLUGIN(QIOSIntegrationPlugin)
 Q_IMPORT_PLUGIN(QSvgIconPlugin)
 Q_IMPORT_PLUGIN(QSvgPlugin)
 Q_IMPORT_PLUGIN(QJpegPlugin)
+#if QT_VERSION >= QT_VERSION_CHECK(6, 8, 0) // renamed in Qt 6.8
+Q_IMPORT_PLUGIN(QAppleNetworkInformationBackendFactory)
+#else
 Q_IMPORT_PLUGIN(QSCNetworkReachabilityNetworkInformationBackendFactory)
+#endif
 Q_IMPORT_PLUGIN(QSecureTransportBackend)
 
 Q_IMPORT_PLUGIN(QtQuick2Plugin)
+#if QT_VERSION < QT_VERSION_CHECK(6, 8, 0) // merged into QtQmlPlugin in Qt 6.8
 Q_IMPORT_PLUGIN(QtQmlMetaPlugin)
+#endif
 Q_IMPORT_PLUGIN(QtQmlPlugin)
 Q_IMPORT_PLUGIN(QtQmlModelsPlugin)
 Q_IMPORT_PLUGIN(QtQmlWorkerScriptPlugin)
