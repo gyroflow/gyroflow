@@ -123,7 +123,7 @@ fn main() {
             "CoreGraphics", "CoreMedia", "CoreServices", "CoreText",
             "CoreVideo", "Foundation", "ImageIO", "IOKit", "CFNetwork",
             "OpenGLES", "QuartzCore", "Security", "SystemConfiguration",
-            "UIKit", "UniformTypeIdentifiers", "VideoToolbox", "Photos"
+            "UIKit", "UniformTypeIdentifiers", "VideoToolbox", "Photos", "Network" // Network is required by Qt 6.8+
         ];
 
         println!("cargo:rustc-link-lib=z");
