@@ -71,10 +71,17 @@ install-deps:
 
     # ――――――――――――――――――――――――――――――――――――――― LLVM ――――――――――――――――――――――――――――――――――――――――
     if (-not (Test-Path -Path "{{LLVMPath}}\libclang.dll")) {
+        $Arch = "x86_64"
+        if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64") {
+            $Arch = "aarch64";
+        }
         echo "Downloading LLVM"
-        wget "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-win64.exe" -O "llvm-win64.exe"
-        7z x -y llvm-win64.exe -ollvm
-        del "llvm-win64.exe"
+        wget "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang+llvm-23.1.7-$Arch-pc-windows-msvc.tar.xz" -O "llvm.tar.xz"
+        7z x -y llvm.tar.xz
+        7z x -y llvm.tar
+        del "llvm.tar.xz"
+        del "llvm.tar"
+        mv "clang+llvm-23.1.7-x86_64-pc-windows-msvc" llvm
     }
     # ――――――――――――――――――――――――――――――――――――――― LLVM ――――――――――――――――――――――――――――――――――――――――
 
