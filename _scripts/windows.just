@@ -85,7 +85,7 @@ install-deps:
             $Arch = "woa64";
         }
         echo "Downloading LLVM"
-        wget "https://github.com/llvm/llvm-project/releases/download/llvmorg-19.1.7/LLVM-19.1.7-$Arch.exe" -O "llvm.exe"
+        wget "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/LLVM-23.1.7-$Arch.exe" -O "llvm.exe"
         7z x -y llvm.exe -ollvm
         del "llvm.exe"
     }
