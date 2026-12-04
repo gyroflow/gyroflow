@@ -85,6 +85,7 @@ burn-cubecl = { git = "https://github.com/tracel-ai/burn", rev = "826be49ab1ad74
 cubecl = { git = "https://github.com/tracel-ai/cubecl", rev = "a29d3cd9710a0b16944e46e0ccf374b60fc52de7", optional = true }
 sha2 = { version = "0.10", optional = true }
 ureq = { version = "3.3", optional = true }
+roxmltree = "0.20"
 
 wgpu = { version = "30", features = ["spirv", "naga-ir"] }
 
