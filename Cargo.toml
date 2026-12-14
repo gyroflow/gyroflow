@@ -78,97 +78,104 @@ keep-awake = { git = "https://github.com/AdrianEddy/keep-awake-rs.git", rev = "4
 qmetaobject = { git = "https://github.com/AdrianEddy/qmetaobject-rs.git", rev = "ff1e23d" }
 qttypes     = { git = "https://github.com/AdrianEddy/qmetaobject-rs.git", rev = "ff1e23d" }
 
-# cubecl at the rev burn and cubek pin (a29d3cd9) + four fixes for AMD's Windows Vulkan driver
+# cubecl at the rev burn and cubek pin (6ef45d13) + four fixes for AMD's Windows Vulkan driver
 # (Radeon iGPUs), not upstreamed: storage mapped from the iGPU's largest device-local heap, a
 # cooperative matrix zeroed as a composite, the subgroup size pinned where it can vary, and a finite
 # tanh. Plus two more: a comptime enum's variant hashed into its kernel's cache key, and a
 # multi-dimensional cube run as a one-dimensional workgroup (Intel's Arc walked 2-D workgroups in
 # tiles, so planes mixed rows). Then the thread id read through the syscall, not glibc's `gettid`
 # (2.30+: the Linux build links against an older glibc); the Metal runtime's device-wide memory
-# report and cleanup covering every stream, not only the calling thread's; `wgpu-fork` (cubecl-wgpu
-# in the wgpu fork's API form) and the `try_request_device` export; and a top-k list past the unroll
-# budget (k > 64) filled and copied in loops, as its walks already were (unrolled, a k = 300 top-k
-# never finished compiling). burn and cubek name cubecl by git URL, so the patch keys on it. Every
-# cubecl crate comes from the branch, or its in-repo siblings would enter the graph twice.
+# report and cleanup covering every stream, not only the calling thread's; the `try_request_device`
+# export; and a top-k list past the unroll budget (k > 64) filled and copied in loops, as its walks
+# already were (unrolled, a k = 300 top-k never finished compiling). Then wgpu 31 (31.0.1, the
+# floor gyroflow-core has too), with `wgpu-fork` (cubecl-wgpu in the API form of the AdrianEddy/wgpu
+# fork's v31 branch; off here); expansion's control-flag cursors dropped before the compiler's passes
+# (without it every kernel with a `break`, an early return or a `terminate!` failed to compile on
+# Vulkan); and the explicit shared-memory layout reporting its block's end, not the sum of its
+# slices (kernels whose memories take turns were refused at launch). burn and cubek name cubecl by
+# git URL, so the patch keys on it. Every cubecl crate comes from the branch, or its in-repo
+# siblings would enter the graph twice.
 [patch."https://github.com/tracel-ai/cubecl"]
-cubecl                 = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-common          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-core            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-cpp             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-cpu             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-cuda            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-environment     = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-hip             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-ir              = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-llvm            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-macros          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-macros-internal = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-metal           = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-monitoring      = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-opt             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-runtime         = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-server          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-spirv           = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-std             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-tile            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-wgpu            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
-cubecl-zspace          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-a29d3cd9" }
+cubecl                 = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-common          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-core            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-cpp             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-cpu             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-cuda            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-environment     = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-hip             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-ir              = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-llvm            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-macros          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-macros-internal = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-metal           = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-monitoring      = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-opt             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-runtime         = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-server          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-spirv           = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-std             = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-tile            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-wgpu            = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
+cubecl-zspace          = { git = "https://github.com/AdrianEddy/cubecl.git", branch = "diem/fixes-6ef45d13" }
 
-# burn main (826be49a) + conv autotune that benchmarks conv_direct only where it can win (it ran
+# burn main (aab8a4b2) + conv autotune that benchmarks conv_direct only where it can win (it ran
 # 1-2 s a sample on a Radeon iGPU and lost the device to Windows' 2 s timeout).
 [patch."https://github.com/tracel-ai/burn"]
-burn                   = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-autodiff          = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-backend           = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-backend-extension = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-core              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-cpu               = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-cubecl            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-cubecl-fusion     = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-cuda              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-derive            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-dispatch          = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-einsum            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-flex              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-fusion            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-instrument        = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-instrument-macros = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-ir                = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-linalg            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-nn                = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-optim             = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-pack              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-remote            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-rocm              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-router            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-signal            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-std               = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-store             = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-tensor            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-vision            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
-burn-wgpu              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-826be49a" }
+burn                   = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-autodiff          = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-backend           = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-backend-extension = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-core              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-cpu               = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-cubecl            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-cubecl-fusion     = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-cuda              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-derive            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-dispatch          = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-einsum            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-flex              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-fusion            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-instrument        = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-instrument-macros = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-ir                = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-linalg            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-nn                = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-optim             = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-pack              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-remote            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-rocm              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-router            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-signal            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-std               = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-store             = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-tensor            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-vision            = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
+burn-wgpu              = { git = "https://github.com/AdrianEddy/burn.git", branch = "diem/fixes-aab8a4b2" }
 
-# cubek at the rev burn pins (fea6acdb) + the matmul autotune holding a cube to four planes where planes
+# cubek at the rev burn pins (31978bde) + the matmul autotune holding a cube to four planes where planes
 # are wider than 32 lanes and on a GPU of at most 16 compute units: at wave64 the 8- and 16-plane
-# settings took up to 1.56 s a dispatch on a Radeon iGPU, and a cold tune lost the device. And a float product's k and n tune-keyed by the power of
-# two above them, as m is: keyed exactly, an attention's sequence length made every new length a new
-# set of keys to tune. And a top-k list past the unroll budget (k > 64) staged, read and written in
-# loops, as cubecl's fill and copies of it are: unrolled, one k = 300 top-k key took 19 minutes to
-# compile its candidates.
+# settings took up to 1.56 s a dispatch on a Radeon iGPU, and a cold tune lost the device. And a top-k
+# list past the unroll budget (k > 64) staged, read and written in loops, as cubecl's fill and copies
+# of it are: unrolled, one k = 300 top-k key took 19 minutes to compile its candidates. The tune key's
+# k and n are bucketed upstream now (tracel-ai/cubek#1390), so the branch no longer carries that fix
+# (keyed exactly, an attention's sequence length made every new length a new set of keys to tune).
 [patch."https://github.com/tracel-ai/cubek"]
-cubek                    = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-attention          = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-attention-backward = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-convolution        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-fft                = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-interpolate        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-matmul             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-microkernel        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-pool               = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-quant              = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-random             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-reduce             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
-cubek-std                = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-fea6acdb" }
+cubek                    = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-attention          = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-attention-backward = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-convolution        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-fft                = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-interpolate        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-matmul             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-microkernel        = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-pool               = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-quant              = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-random             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-reduce             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-rms-norm           = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-std                = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
+cubek-swiglu             = { git = "https://github.com/AdrianEddy/cubek.git", branch = "diem/fixes-31978bde" }
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62"

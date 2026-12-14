@@ -80,13 +80,13 @@ rustfft = "6.4.1"
 exr = "1.74"
 opencv = { version = "0.102", default-features = false, features = [ "calib3d", "features2d", "imgproc", "optflow", "clang-runtime" ], optional = true } #"imgcodecs","objdetect","sfm",
 median = "0.3"
-burn-store = { git = "https://github.com/tracel-ai/burn", rev = "826be49ab1ad74a6bdea5837653a2700966cfff8", default-features = false, features = ["std"], optional = true }
-burn-cubecl = { git = "https://github.com/tracel-ai/burn", rev = "826be49ab1ad74a6bdea5837653a2700966cfff8", optional = true }
-cubecl = { git = "https://github.com/tracel-ai/cubecl", rev = "a29d3cd9710a0b16944e46e0ccf374b60fc52de7", optional = true }
+burn-store = { git = "https://github.com/tracel-ai/burn", rev = "aab8a4b2d5ee1305cae00965ffa4db5f3a863bfa", default-features = false, features = ["std"], optional = true }
+burn-cubecl = { git = "https://github.com/tracel-ai/burn", rev = "aab8a4b2d5ee1305cae00965ffa4db5f3a863bfa", optional = true }
+cubecl = { git = "https://github.com/tracel-ai/cubecl", rev = "6ef45d13e28b51b24c035f1f07d6400168e5e40b", optional = true }
 sha2 = { version = "0.10", optional = true }
 ureq = { version = "3.3", optional = true }
 
-wgpu = { version = "30", features = ["spirv", "naga-ir"] }
+wgpu = { version = "31.0.1", features = ["spirv", "naga-ir"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "ios"))'.dependencies]
 objc2 = "0.6"
@@ -99,9 +99,9 @@ objc2-foundation = "0.3"
 # burn's native MSL (its metal feature): on the macOS 15 CI GPU WGSL with them ran a pass in 0.86 to 0.90 s, native MSL
 # in 1.05 to 1.14 s
 [target.'cfg(not(target_vendor = "apple"))'.dependencies]
-burn = { git = "https://github.com/tracel-ai/burn", rev = "826be49ab1ad74a6bdea5837653a2700966cfff8", default-features = false, features = ["std", "autotune", "fusion", "cubecl", "extension", "vulkan"], optional = true }
+burn = { git = "https://github.com/tracel-ai/burn", rev = "aab8a4b2d5ee1305cae00965ffa4db5f3a863bfa", default-features = false, features = ["std", "autotune", "fusion", "cubecl", "extension", "vulkan"], optional = true }
 [target.'cfg(target_vendor = "apple")'.dependencies]
-burn = { git = "https://github.com/tracel-ai/burn", rev = "826be49ab1ad74a6bdea5837653a2700966cfff8", default-features = false, features = ["std", "autotune", "fusion", "cubecl", "extension", "wgpu"], optional = true }
+burn = { git = "https://github.com/tracel-ai/burn", rev = "aab8a4b2d5ee1305cae00965ffa4db5f3a863bfa", default-features = false, features = ["std", "autotune", "fusion", "cubecl", "extension", "wgpu"], optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies.windows]
 version = "0.62"
@@ -117,9 +117,6 @@ use-opencv = ["opencv"]
 use-burn = ["dep:burn", "dep:burn-store", "dep:burn-cubecl", "dep:cubecl", "dep:sha2", "dep:ureq"]
 bundle-lens-profiles = []
 cache-gyro-metadata = []
-# Builds against the AdrianEddy/wgpu fork (upstream trunk and its fixes) instead of crates.io wgpu 30: the fork's HAL
-# interop calls take arguments wgpu 30's don't. The application's root manifest points wgpu at the fork with [patch.crates-io]
-wgpu-fork = []
 
 [profile.deploy]
 inherits = "release"

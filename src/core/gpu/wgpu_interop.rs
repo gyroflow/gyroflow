@@ -55,7 +55,6 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
         dimension: wgpu::TextureDimension::D2,
         format,
         usage,
-        #[cfg(feature = "wgpu-fork")]
         texture_binding_view_dimension: None,
         view_formats: &[]
     };
@@ -158,9 +157,6 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
                     }
 
                     unsafe {
-                        #[cfg(not(feature = "wgpu-fork"))]
-                        let buffer = <wgpu::hal::api::Dx12 as wgpu::hal::Api>::Device::buffer_from_raw(dx12_texture, actual_size as u64);
-                        #[cfg(feature = "wgpu-fork")]
                         let buffer = <wgpu::hal::api::Dx12 as wgpu::hal::Api>::Device::buffer_from_raw(dx12_texture, actual_size as u64, None);
 
                         let wgpu_buffer = device.create_buffer_from_hal::<wgpu::hal::api::Dx12>(buffer, &wgpu::BufferDescriptor {
@@ -456,12 +452,9 @@ pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _qu
     temp_texture
 }
 
-/// Wraps a texture made with the GPU's own API as a wgpu texture. The producer's content is in it, so wgpu must take it as
-/// initialized: wgpu 30 always does, the wgpu fork (`wgpu-fork`) is told so
+/// Wraps a texture made with the GPU's own API as a wgpu texture. The producer's content is in it, so wgpu is told to take
+/// it as initialized (`cleared`) and doesn't clear it before the first read
 pub(crate) unsafe fn texture_from_hal<A: wgpu::hal::Api>(device: &wgpu::Device, texture: A::Texture, desc: &wgpu::TextureDescriptor, state: wgpu::TextureUses) -> wgpu::Texture {
-    #[cfg(not(feature = "wgpu-fork"))]
-    unsafe { device.create_texture_from_hal::<A>(texture, desc, state) }
-    #[cfg(feature = "wgpu-fork")]
     unsafe { device.create_texture_from_hal::<A>(texture, desc, state, true) }
 }
 

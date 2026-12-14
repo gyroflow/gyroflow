@@ -24,7 +24,6 @@ pub fn create_texture_from_vk_image(device: &Device, image: vk::Image, width: u3
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                #[cfg(feature = "wgpu-fork")]
                 texture_binding_view_dimension: None,
                 view_formats: vec![],
                 usage: if is_in {
@@ -50,7 +49,6 @@ pub fn create_texture_from_vk_image(device: &Device, image: vk::Image, width: u3
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                #[cfg(feature = "wgpu-fork")]
                 texture_binding_view_dimension: None,
                 view_formats: &[],
                 usage: if is_in {

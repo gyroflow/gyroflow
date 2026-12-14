@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright © 2026 yasumorishima <fwyasu11@gmail.com>
 //
-// A matmul and a convolution on the matrix units of Apple GPUs from WGSL. wgpu 30 on Metal offers cooperative matrices
+// A matmul and a convolution on the matrix units of Apple GPUs from WGSL. wgpu on Metal offers cooperative matrices
 // (Features::EXPERIMENTAL_COOPERATIVE_MATRIX, `enable wgpu_cooperative_matrix;`), which naga writes as simdgroup_matrix
 // (8 x 8, f32); cubecl's WGSL compiler does not use them (no cmma configurations on WGSL), so the kernels are WGSL text
 // generated here (mod wgsl) that cubecl launches as is (CubeKernel::source) on burn's buffers. Measured on the macOS CI
