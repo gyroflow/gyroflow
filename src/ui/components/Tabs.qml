@@ -13,6 +13,7 @@ Column {
     property var tabs: [];
     property var tabsIcons: [];
     property var tabsIconsSize: [];
+    property real bottomMargin: 0;
     function updateHeights(): void { Qt.callLater(stackLayout.updateHeights); }
     onWidthChanged: root.updateHeights();
     property alias currentIndex: tabBar.currentIndex;
@@ -51,6 +52,8 @@ Column {
         id: stackLayout;
         y: tabBar.height;
         width: parent.width;
+        // Since Qt 6.8 StackLayout resizes its children to its own height, so it has to be set
+        height: root.parent? Math.max(0, root.parent.height - root.y - y - root.bottomMargin) : 0;
         currentIndex: tabBar.currentIndex;
         visible: tabBar.visible;
         function updateHeights(): void {

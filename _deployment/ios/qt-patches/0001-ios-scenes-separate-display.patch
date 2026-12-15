@@ -1,0 +1,133 @@
+--- a/src/plugins/platforms/ios/qiosscreen.mm
++++ b/src/plugins/platforms/ios/qiosscreen.mm
+@@ -83,6 +83,10 @@
+     if (!QIOSIntegration::instance())
+         return; // Will be added when QIOSIntegration is created
+ 
++    // The screen may already have been added for a scene (see QIOSViewController)
++    if (qtPlatformScreenFor([notification object]))
++        return;
++
+     QWindowSystemInterface::handleScreenAdded(new QIOSScreen([notification object]));
+ }
+ 
+@@ -260,7 +264,12 @@
+     m_geometry = QRectF::fromCGRect(rootViewForScreen(this).bounds).toRect();
+     m_depth = 24;
+ #else
+-    m_geometry = QRectF::fromCGRect(m_uiScreen.bounds).toRect();
++    // With the UIScene life cycle a scene can be shown on a display whose size
++    // differs from UIScreen.bounds (e.g. the inner display of iPhone Duo, where UIScreen
++    // still reports the outer display). Use the scene's root view, like on visionOS.
++    UIView *sceneRootView = rootViewForScreen(this);
++    m_geometry = QRectF::fromCGRect(sceneRootView.window.windowScene ?
++        sceneRootView.bounds : m_uiScreen.bounds).toRect();
+ 
+     if (m_geometry != previousGeometry) {
+         // We can't use the primaryOrientation of screen(), as we haven't reported the new geometry yet
+--- a/src/plugins/platforms/ios/qiosviewcontroller.mm
++++ b/src/plugins/platforms/ios/qiosviewcontroller.mm
+@@ -301,6 +301,17 @@
+     // Make sure any top level windows that have already been created
+     // for this screen are reparented into our desktop manager view.
+     for (auto *window : qGuiApp->topLevelWindows()) {
++        // Also adopt windows whose screen has no scene (see updatePlatformScreen)
++        const bool orphaned = self.platformScreen && window->screen()
++            && window->screen()->handle() != self.platformScreen
++            && !rootViewForScreen(window->screen()->handle());
++        if (orphaned) {
++            QWindowSystemInterface::handleWindowScreenChanged<QWindowSystemInterface::SynchronousDelivery>(
++                window, self.platformScreen->screen());
++            if (auto *platformWindow = static_cast<QIOSWindow *>(window->handle()))
++                [self.view addSubview:platformWindow->view()];
++            continue;
++        }
+         if (window->screen()->handle() != self.platformScreen)
+             continue;
+         if (auto *platformWindow = window->handle())
+@@ -328,7 +339,17 @@
+ #endif
+                 return platformScreen;
+         }
++#if !defined(Q_OS_VISIONOS)
++        // The scene can live on a UIScreen that was not in UIScreen.screens
++        // when Qt enumerated the screens (e.g. the inner display of iPhone Duo).
++        // Register it instead of falling through to Q_UNREACHABLE (undefined behavior).
++        auto *platformScreen = new QIOSScreen(windowScene.screen);
++        QWindowSystemInterface::handleScreenAdded(platformScreen);
++        qCDebug(lcQpaWindow) << "Added screen" << platformScreen << "for scene" << windowScene;
++        return platformScreen;
++#else
+         Q_UNREACHABLE();
++#endif
+     }();
+ 
+     if (newPlatformScreen != self.platformScreen) {
+@@ -351,12 +372,30 @@
+         }
+ 
+         for (auto *window : qGuiApp->topLevelWindows()) {
++            // A window is "orphaned" when its screen has no scene to host its
++            // view (e.g. created on the outer display of iPhone Duo while the scene is on
++            // the inner one). The primary scene adopts those windows too.
++            const bool orphaned = window->screen() && window->screen()->handle() != newPlatformScreen
++                && !rootViewForScreen(window->screen()->handle());
++
+             // Move window to new screen if it was on the old screen,
+             // or if we're setting up the primary scene, in which case
+             // we want to adopt all existing windows to this screen.
+             if ((window->screen()->handle() == oldPlatformScreen)
+-                || (isPrimaryScene && !oldPlatformScreen)) {
+-                QWindowSystemInterface::handleWindowScreenChanged(window, newScreen);
++                || (isPrimaryScene && !oldPlatformScreen) || orphaned) {
++                QWindowSystemInterface::handleWindowScreenChanged<QWindowSystemInterface::SynchronousDelivery>(window, newScreen);
++
++                // Changing the QWindow's screen does not move the native view,
++                // so re-parent it into our root view. We add it directly: while the scene is
++                // connecting it is not yet in connectedScenes, so rootViewForScreen() is nil.
++                if (auto *platformWindow = static_cast<QIOSWindow *>(window->handle())) {
++                    if (!window->parent() && platformWindow->view().superview != self.view)
++                        [self.view addSubview:platformWindow->view()];
++                    // Re-apply the window state so maximized/fullscreen windows take
++                    // the geometry of the new screen (e.g. back from the outer to the inner
++                    // display of iPhone Duo after the app was in the background).
++                    platformWindow->setWindowState(window->windowStates());
++                }
+             }
+         }
+ 
+--- a/src/plugins/platforms/ios/qioswindow.mm
++++ b/src/plugins/platforms/ios/qioswindow.mm
+@@ -17,6 +17,8 @@
+ #include <QtGui/private/qwindow_p.h>
+ #include <QtGui/private/qhighdpiscaling_p.h>
+ #include <qpa/qplatformintegration.h>
++#include <qpa/qwindowsysteminterface.h>
++#include <QtGui/qguiapplication.h>
+ 
+ #if QT_CONFIG(opengl)
+ #import <QuartzCore/CAEAGLLayer.h>
+@@ -315,8 +317,22 @@
+     UIView *superview = nullptr;
+     if (parentWindow)
+         superview = reinterpret_cast<UIView *>(parentWindow->winId());
+-    else if (isQtApplication() && !isForeignWindow())
++    else if (isQtApplication() && !isForeignWindow()) {
+         superview = rootViewForScreen(window()->screen()->handle());
++        // No scene on this window's screen (e.g. iPhone Duo outer display while
++        // the app runs on the inner one): host the window in a screen that has a scene.
++        if (!superview) {
++            for (QScreen *screen : QGuiApplication::screens()) {
++                if (screen == window()->screen())
++                    continue;
++                if ((superview = rootViewForScreen(screen->handle()))) {
++                    QWindowSystemInterface::handleWindowScreenChanged<QWindowSystemInterface::SynchronousDelivery>(
++                        window(), screen);
++                    break;
++                }
++            }
++        }
++    }
+ 
+     if (superview)
+         [superview addSubview:m_view];
