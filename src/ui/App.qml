@@ -35,7 +35,7 @@ Rectangle {
             videoAreaCol.y = 0;
             videoAreaCol.x = 0;
             videoAreaCol.width = Qt.binding(() => window.width);
-            videoAreaCol.height = Qt.binding(() => window.height * (videoArea.fullScreen? 1 : (window.isMobileLayout? (window.videoArea.vid.loaded && window.videoArea.vid.height > window.videoArea.vid.width? 0.6 : 0.4) : 0.5)));
+            videoAreaCol.height = Qt.binding(() => window.height * (videoArea.fullScreen? 1 : (window.isLargePhoneLayout? window.portraitVideoRatio : (window.isMobileLayout? (window.videoArea.vid.loaded && window.videoArea.vid.height > window.videoArea.vid.width? 0.6 : 0.4) : 0.5))));
             leftPanel.fixedWidth = Qt.binding(() => window.width * 0.4);
             rightPanel.fixedWidth = Qt.binding(() => window.width * (window.isMobileLayout? 1.0 : 0.6));
             leftPanel.y = Qt.binding(() => videoAreaCol.height);
@@ -43,8 +43,29 @@ Rectangle {
             rightPanel.y = Qt.binding(() => videoAreaCol.height);
         }
     }
+    // Phones with a large inner display (e.g. iPhone Duo: 466×678 pt folded, 669×951 pt unfolded) resize the window
+    // when they're folded or unfolded, so on iOS the layout follows the window size instead of the screen size read
+    // at startup. The short side of iPad mini is 744 pt.
+    readonly property real windowShortSide: Math.min(width, height);
+    readonly property bool isPhoneWindow: Qt.platform.os == "ios" && isMobile && windowShortSide > 0 && windowShortSide < 700;
+    readonly property bool isLargePhoneLayout: isPhoneWindow && isMobileLayout && windowShortSide >= 560;
+
+    // Large phones in portrait: the part of the height given to the video. It fits the clip's aspect ratio,
+    // unless the user dragged the handle below the video (a double tap on it goes back to automatic).
+    property real portraitVideoUserRatio: +settings.value("portraitVideoRatio", 0);
+    readonly property real portraitVideoRatio: {
+        if (portraitVideoUserRatio > 0) return Math.max(0.2, Math.min(0.8, portraitVideoUserRatio));
+        const vid = videoArea.vid;
+        const rotated = Math.abs(window.vidInfo? window.vidInfo.videoRotation : 0) % 180 == 90;
+        const w = rotated? vid.videoHeight : vid.videoWidth;
+        const h = rotated? vid.videoWidth  : vid.videoHeight;
+        const aspect = vid.loaded && w > 0 && h > 0? w / h : 16 / 9;
+        const controls = 110 * dpiScale; // Buttons and timeline
+        return Math.max(0.38, Math.min(aspect < 1? 0.62 : 0.55, (width / aspect + controls) / Math.max(1, height)));
+    }
+
     // property bool isMobileLayout: width < (1500 * dpiScale);
-    property bool isMobileLayout: ((isMobile && screenSize < 7.0) || forceMobileLayout) && !forceDesktopLayout;
+    property bool isMobileLayout: ((isMobile && (screenSize < 7.0 || isPhoneWindow)) || forceMobileLayout) && !forceDesktopLayout;
     onIsMobileLayoutChanged: {
         if (isMobileLayout) {
             vidInfo      .parent = inputsTab.inner;
@@ -154,7 +175,11 @@ Rectangle {
 
     Item {
         id: mainLayout;
-        width: parent.width;
+        // Large phones in landscape: keep clear of the camera and the rounded corners
+        readonly property real safeLeft:  window.isLargePhoneLayout && isLandscape? (main_window.safeAreaMargins.left  || 0) : 0;
+        readonly property real safeRight: window.isLargePhoneLayout && isLandscape? (main_window.safeAreaMargins.right || 0) : 0;
+        x: safeLeft;
+        width: parent.width - safeLeft - safeRight;
         height: parent.height - y;
 
         SidePanel {
@@ -164,7 +189,7 @@ Rectangle {
             visible: !videoArea.fullScreen && !isMobileLayout;
             maxWidth: parent.width - rightPanel.width - 50 * dpiScale;
             implicitWidth: settings.value("leftPanelSize", defaultWidth);
-            onWidthChanged: settings.setValue("leftPanelSize", width);
+            onWidthChanged: if (fixedWidth <= 0) settings.setValue("leftPanelSize", width);
             Column {
                 width: parent.width;
                 parent: leftPanel;
@@ -510,9 +535,15 @@ Rectangle {
             visible: !videoArea.fullScreen;
             x: leftPanel.width + videoAreaCol.width;
             direction: SidePanel.HandleLeft;
-            maxWidth: parent.width - leftPanel.width - 50 * dpiScale;
-            implicitWidth: settings.value("rightPanelSize", defaultWidth);
-            onWidthChanged: settings.setValue("rightPanelSize", width);
+            maxWidth: window.isLargePhoneLayout? parent.width * 0.65 : parent.width - leftPanel.width - 50 * dpiScale;
+            minWidth: (window.isLargePhoneLayout? 260 : 100) * dpiScale;
+            defaultWidth: window.isLargePhoneLayout? Math.max(300 * dpiScale, Math.min(430 * dpiScale, parent.width * 0.37)) : 340 * dpiScale;
+            // Large phones remember their own width: a width saved for another layout doesn't fit there
+            readonly property string sizeKey: window.isLargePhoneLayout? "largePhoneRightPanelSize" : "rightPanelSize";
+            implicitWidth: settings.value(sizeKey, defaultWidth);
+            onSizeKeyChanged: lastWidth = settings.value(sizeKey, defaultWidth);
+            // In portrait the width is fixed to the window's, don't remember it
+            onWidthChanged: if (fixedWidth <= 0) settings.setValue(sizeKey, width);
             col.visible: !isMobileLayout;
 
             Tabs {
@@ -522,10 +553,11 @@ Rectangle {
                 tabs: [QT_TRANSLATE_NOOP("Tabs", "Inputs"), QT_TRANSLATE_NOOP("Tabs", "Parameters"), QT_TRANSLATE_NOOP("Tabs", "Export")];
                 tabsIcons: ["video", "settings", "save"];
                 tabsIconsSize: [20, 24, 24];
+                bottomMargin: window.isLargePhoneLayout? (main_window.safeAreaMargins.bottom || 0) : 0; // Home indicator
 
-                TabColumn { id: inputsTab; parentHeight: rightPanel.height; }
-                TabColumn { id: paramsTab; parentHeight: rightPanel.height; }
-                TabColumn { id: exportTab; parentHeight: rightPanel.height; inner.spacing: 10 * dpiScale; }
+                TabColumn { id: inputsTab; parentHeight: rightPanel.height - tabs.bottomMargin; }
+                TabColumn { id: paramsTab; parentHeight: rightPanel.height - tabs.bottomMargin; }
+                TabColumn { id: exportTab; parentHeight: rightPanel.height - tabs.bottomMargin; inner.spacing: 10 * dpiScale; }
             }
 
             ItemLoader { id: sync; sourceComponent: Component { Menu.Synchronization { } } }
@@ -537,6 +569,37 @@ Rectangle {
             ItemLoader { id: advanced; sourceComponent: Component { Menu.Advanced { } } }
             Hr { id: advancedHr; visible: nlePlugins.active }
             ItemLoader { id: nlePlugins; active: controller.is_nle_installed(); sourceComponent: Component { Menu.NlePlugins { } } }
+        }
+
+        // Large phones in portrait: drag to resize the video, double tap to fit it to the clip again
+        Item {
+            id: portraitVideoHandle;
+            visible: window.isLargePhoneLayout && !isLandscape && !videoArea.fullScreen;
+            width: parent.width;
+            height: 32 * dpiScale;
+            y: videoAreaCol.height - height / 2;
+            z: 50;
+            property real startRatio: 0;
+            Rectangle {
+                anchors.centerIn: parent;
+                width: 44 * dpiScale;
+                height: 5 * dpiScale;
+                radius: height / 2;
+                color: portraitVideoDrag.active? styleAccentColor : "#80ffffff";
+            }
+            DragHandler {
+                id: portraitVideoDrag;
+                target: null;
+                xAxis.enabled: false;
+                onActiveChanged: {
+                    if (active) portraitVideoHandle.startRatio = videoAreaCol.height / window.height;
+                    else settings.setValue("portraitVideoRatio", window.portraitVideoUserRatio);
+                }
+                onTranslationChanged: if (active) window.portraitVideoUserRatio = Math.max(0.2, Math.min(0.8, portraitVideoHandle.startRatio + translation.y / window.height));
+            }
+            TapHandler {
+                onDoubleTapped: { window.portraitVideoUserRatio = 0; settings.setValue("portraitVideoRatio", 0); }
+            }
         }
     }
 
