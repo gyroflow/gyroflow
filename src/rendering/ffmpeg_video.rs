@@ -253,9 +253,6 @@ impl<'a> VideoTranscoder<'a> {
                             self.encoder_params.pixel_format = Some(format::Pixel::NV12);
                             self.processing_order = ProcessingOrder::PostConversion;
                         }
-                        if self.encoder_name == "hevc_videotoolbox" && input_frame.format() == format::Pixel::P210LE {
-                            self.encoder_params.options.set("profile", "main42210");
-                        }
 
                         if input_frame.format() == format::Pixel::RGB24 || input_frame.format() == format::Pixel::RGB48 {
                             self.processing_order = ProcessingOrder::PostConversion;
@@ -335,6 +332,16 @@ impl<'a> VideoTranscoder<'a> {
                             self.encoder_params.pixel_format = Some(target_format);
                         }
 
+                        // Automatically convert to a lossless equivalent pixel format (e.g. YUV422P10LE <-> P210LE,
+                        // YUV420P10LE <-> P010LE, YUV420P <-> NV12) when the encoder doesn't directly support target_format.
+                        if hw_upload_format.is_none() && !self.codec_supported_formats.is_empty() && !self.codec_supported_formats.contains(&target_format) {
+                            if let Some(matched) = super::ffmpeg_hw::find_best_matching_codec(target_format, &self.codec_supported_formats) {
+                                log::info!("Auto-converting pixel format {:?} to lossless equivalent {:?} for encoder {}", target_format, matched, self.encoder_name);
+                                target_format = matched;
+                                self.encoder_params.pixel_format = Some(target_format);
+                            }
+                        }
+
                         if in_format != target_format {
                             if self.encoder_converter.is_none() {
                                 log::debug!("Converting from {:?} to {:?}", final_frame.format(), target_format);
@@ -399,6 +406,9 @@ impl<'a> VideoTranscoder<'a> {
                             let pixel_format = self.encoder_params.pixel_format.unwrap_or_else(|| final_frame.format());
                             if !self.codec_supported_formats.contains(&pixel_format) && hw_upload_format.is_none() {
                                 return Err(FFmpegError::PixelFormatNotSupported((pixel_format, self.codec_supported_formats.clone(), super::ffmpeg_hw::find_best_matching_codec(pixel_format, &self.codec_supported_formats))));
+                            }
+                            if self.encoder_name == "hevc_videotoolbox" && pixel_format == format::Pixel::P210LE && self.encoder_params.options.get("profile").is_none() {
+                                self.encoder_params.options.set("profile", "main42210");
                             }
 
                             // let mut stderr_buf  = gag::BufferRedirect::stderr().unwrap();
