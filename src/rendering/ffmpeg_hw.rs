@@ -511,9 +511,13 @@ pub fn find_best_matching_codec(codec: format::Pixel, supported: &[format::Pixel
 
     if supported.contains(&codec) { return Some(codec); }
 
-    let pairs = vec![
+    let pairs = [
         (format::Pixel::P210LE, format::Pixel::YUV422P10LE),
         (format::Pixel::P010LE, format::Pixel::YUV420P10LE),
+        (format::Pixel::P410LE, format::Pixel::YUV444P10LE),
+        (format::Pixel::P216LE, format::Pixel::YUV422P16LE),
+        (format::Pixel::P016LE, format::Pixel::YUV420P16LE),
+        (format::Pixel::P416LE, format::Pixel::YUV444P16LE),
         (format::Pixel::NV12,   format::Pixel::YUV420P),
         (format::Pixel::NV21,   format::Pixel::YUV420P),
     ];
