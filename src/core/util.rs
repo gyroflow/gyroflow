@@ -17,12 +17,6 @@ pub fn get_video_metadata<T: Read + Seek>(stream: &mut T, filesize: u64, url: &s
     if !extensions.into_iter().any(|ext| filename.to_ascii_lowercase().ends_with(ext)) {
         return Err(crate::GyroflowCoreError::UnsupportedFormat(filename));
     }
-    // Nikon's R3D NE clips are ISO base media files: they fail here and go to the reader below
-    if filename.to_ascii_lowercase().ends_with(".r3d") {
-        if let Ok(md) = telemetry_parser::util::get_r3d_video_metadata(url) {
-            return Ok(md);
-        }
-    }
     let mut md = telemetry_parser::util::get_video_metadata(stream, filesize)?;
     if filename.to_ascii_lowercase().ends_with(".braw") {
         braw_clip_timing(stream, filesize, &mut md);
