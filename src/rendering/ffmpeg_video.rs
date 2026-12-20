@@ -101,6 +101,22 @@ impl<'a> VideoTranscoder<'a> {
         matches!(format, format::Pixel::NV12 | format::Pixel::P010LE | format::Pixel::P012LE | format::Pixel::P016LE)
     }
 
+    /// Find a lossless planar/semi-planar equivalent when the encoder takes software frames directly
+    /// and doesn't support `target_format` natively.
+    fn auto_lossless_pixel_format(target_format: format::Pixel, supported: &[format::Pixel], hw_upload_format: Option<format::Pixel>) -> Option<format::Pixel> {
+        if hw_upload_format.is_none() && !supported.is_empty() && !supported.contains(&target_format) {
+            super::ffmpeg_hw::find_best_matching_codec(target_format, supported)
+        } else {
+            None
+        }
+    }
+
+    fn apply_default_encoder_profile(encoder_name: &str, pixel_format: format::Pixel, options: &mut Dictionary) {
+        if encoder_name == "hevc_videotoolbox" && pixel_format == format::Pixel::P210LE && options.get("profile").is_none() {
+            options.set("profile", "main42210");
+        }
+    }
+
     fn init_encoder(frame: &mut frame::Video, params: &EncoderParams, decoder: &mut decoder::Video, size: (u32, u32), bitrate_mbps: Option<f64>, octx: &mut format::context::Output, output_index: usize, hw_upload_format: &Option<format::Pixel>) -> Result<encoder::video::Video, FFmpegError> {
         let global_header = octx.format().flags().contains(format::Flags::GLOBAL_HEADER);
         let mut ost = octx.stream_mut(output_index).unwrap();
@@ -253,9 +269,6 @@ impl<'a> VideoTranscoder<'a> {
                             self.encoder_params.pixel_format = Some(format::Pixel::NV12);
                             self.processing_order = ProcessingOrder::PostConversion;
                         }
-                        if self.encoder_name == "hevc_videotoolbox" && input_frame.format() == format::Pixel::P210LE {
-                            self.encoder_params.options.set("profile", "main42210");
-                        }
 
                         if input_frame.format() == format::Pixel::RGB24 || input_frame.format() == format::Pixel::RGB48 {
                             self.processing_order = ProcessingOrder::PostConversion;
@@ -335,6 +348,14 @@ impl<'a> VideoTranscoder<'a> {
                             self.encoder_params.pixel_format = Some(target_format);
                         }
 
+                        // Automatically convert to a lossless equivalent pixel format (e.g. YUV422P10LE <-> P210LE,
+                        // YUV420P10LE <-> P010LE, YUV420P <-> NV12) when the encoder doesn't directly support target_format.
+                        if let Some(matched) = Self::auto_lossless_pixel_format(target_format, &self.codec_supported_formats, hw_upload_format) {
+                            log::info!("Auto-converting pixel format {:?} to lossless equivalent {:?} for encoder {}", target_format, matched, self.encoder_name);
+                            target_format = matched;
+                            self.encoder_params.pixel_format = Some(target_format);
+                        }
+
                         if in_format != target_format {
                             if self.encoder_converter.is_none() {
                                 log::debug!("Converting from {:?} to {:?}", final_frame.format(), target_format);
@@ -400,6 +421,7 @@ impl<'a> VideoTranscoder<'a> {
                             if !self.codec_supported_formats.contains(&pixel_format) && hw_upload_format.is_none() {
                                 return Err(FFmpegError::PixelFormatNotSupported((pixel_format, self.codec_supported_formats.clone(), super::ffmpeg_hw::find_best_matching_codec(pixel_format, &self.codec_supported_formats))));
                             }
+                            Self::apply_default_encoder_profile(&self.encoder_name, pixel_format, &mut self.encoder_params.options);
 
                             // let mut stderr_buf  = gag::BufferRedirect::stderr().unwrap();
 
@@ -653,5 +675,50 @@ impl<'a> VideoTranscoder<'a> {
             (*dst).color_range            = (*src).color_range;
             (*dst).chroma_location        = (*src).chroma_location;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use format::Pixel;
+
+    #[test]
+    fn auto_lossless_pixel_format_converts_supported_equivalents() {
+        let vt_hevc = [Pixel::VIDEOTOOLBOX, Pixel::NV12, Pixel::YUV420P, Pixel::AYUV, Pixel::P010LE, Pixel::P210LE];
+        assert_eq!(VideoTranscoder::auto_lossless_pixel_format(Pixel::YUV422P10LE, &vt_hevc, None), Some(Pixel::P210LE));
+        assert_eq!(VideoTranscoder::auto_lossless_pixel_format(Pixel::YUV420P10LE, &vt_hevc, None), Some(Pixel::P010LE));
+
+        // Already supported natively -> no conversion needed
+        assert_eq!(VideoTranscoder::auto_lossless_pixel_format(Pixel::P210LE, &vt_hevc, None), None);
+
+        // No lossless equivalent -> returns None so lossy fallback still prompts the user
+        let nvenc_420 = [Pixel::YUV420P, Pixel::NV12, Pixel::P010LE];
+        assert_eq!(VideoTranscoder::auto_lossless_pixel_format(Pixel::YUV422P10LE, &nvenc_420, None), None);
+
+        // Skips when uploading to hardware frames (e.g. VAAPI)
+        assert_eq!(VideoTranscoder::auto_lossless_pixel_format(Pixel::YUV422P10LE, &vt_hevc, Some(Pixel::VAAPI)), None);
+    }
+
+    #[test]
+    fn apply_default_encoder_profile_sets_main42210_for_hevc_videotoolbox_p210le() {
+        let mut opts = Dictionary::new();
+        VideoTranscoder::apply_default_encoder_profile("hevc_videotoolbox", Pixel::P210LE, &mut opts);
+        assert_eq!(opts.get("profile"), Some("main42210"));
+
+        // Preserves explicit user profile
+        let mut user_opts = Dictionary::new();
+        user_opts.set("profile", "main10");
+        VideoTranscoder::apply_default_encoder_profile("hevc_videotoolbox", Pixel::P210LE, &mut user_opts);
+        assert_eq!(user_opts.get("profile"), Some("main10"));
+
+        // Does not set profile for other formats or encoders
+        let mut other_fmt_opts = Dictionary::new();
+        VideoTranscoder::apply_default_encoder_profile("hevc_videotoolbox", Pixel::P010LE, &mut other_fmt_opts);
+        assert_eq!(other_fmt_opts.get("profile"), None);
+
+        let mut other_enc_opts = Dictionary::new();
+        VideoTranscoder::apply_default_encoder_profile("libx265", Pixel::P210LE, &mut other_enc_opts);
+        assert_eq!(other_enc_opts.get("profile"), None);
     }
 }

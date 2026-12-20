@@ -511,9 +511,13 @@ pub fn find_best_matching_codec(codec: format::Pixel, supported: &[format::Pixel
 
     if supported.contains(&codec) { return Some(codec); }
 
-    let pairs = vec![
+    let pairs = [
         (format::Pixel::P210LE, format::Pixel::YUV422P10LE),
         (format::Pixel::P010LE, format::Pixel::YUV420P10LE),
+        (format::Pixel::P410LE, format::Pixel::YUV444P10LE),
+        (format::Pixel::P216LE, format::Pixel::YUV422P16LE),
+        (format::Pixel::P016LE, format::Pixel::YUV420P16LE),
+        (format::Pixel::P416LE, format::Pixel::YUV444P16LE),
         (format::Pixel::NV12,   format::Pixel::YUV420P),
         (format::Pixel::NV21,   format::Pixel::YUV420P),
     ];
@@ -525,6 +529,49 @@ pub fn find_best_matching_codec(codec: format::Pixel, supported: &[format::Pixel
     super::append_log(&format!("No matching codec, we need {:?} and supported are: {:?}\n", codec, supported));
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use format::Pixel;
+
+    #[test]
+    fn returns_exact_match_when_supported() {
+        let supported = [Pixel::NV12, Pixel::P210LE, Pixel::YUV422P10LE];
+        assert_eq!(find_best_matching_codec(Pixel::YUV422P10LE, &supported), Some(Pixel::YUV422P10LE));
+        assert_eq!(find_best_matching_codec(Pixel::P210LE, &supported), Some(Pixel::P210LE));
+    }
+
+    #[test]
+    fn matches_lossless_planar_and_semiplanar_equivalents() {
+        let pairs = [
+            (Pixel::P210LE, Pixel::YUV422P10LE),
+            (Pixel::P010LE, Pixel::YUV420P10LE),
+            (Pixel::P410LE, Pixel::YUV444P10LE),
+            (Pixel::P216LE, Pixel::YUV422P16LE),
+            (Pixel::P016LE, Pixel::YUV420P16LE),
+            (Pixel::P416LE, Pixel::YUV444P16LE),
+            (Pixel::NV12,   Pixel::YUV420P),
+        ];
+        for (semi_planar, planar) in pairs {
+            assert_eq!(find_best_matching_codec(planar, &[semi_planar]), Some(semi_planar));
+            assert_eq!(find_best_matching_codec(semi_planar, &[planar]), Some(planar));
+        }
+        assert_eq!(find_best_matching_codec(Pixel::NV21, &[Pixel::YUV420P]), Some(Pixel::YUV420P));
+        assert_eq!(find_best_matching_codec(Pixel::YUV420P, &[Pixel::NV21]), Some(Pixel::NV21));
+    }
+
+    #[test]
+    fn does_not_lossily_downgrade_chroma_or_bit_depth() {
+        let only_420 = [Pixel::NV12, Pixel::YUV420P, Pixel::P010LE];
+        assert_eq!(find_best_matching_codec(Pixel::YUV422P10LE, &only_420), None);
+        assert_eq!(find_best_matching_codec(Pixel::YUV444P10LE, &only_420), None);
+
+        let only_8bit = [Pixel::NV12, Pixel::YUV420P];
+        assert_eq!(find_best_matching_codec(Pixel::YUV420P10LE, &only_8bit), None);
+        assert_eq!(find_best_matching_codec(Pixel::P210LE, &[]), None);
+    }
 }
 
 // pub fn get_supported_pixel_formats(name: &str) -> Vec<ffi::AVPixelFormat> {
