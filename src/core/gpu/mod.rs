@@ -13,7 +13,7 @@ pub mod wgpu_interop;
 pub mod cuda_exclusion;
 
 pub mod drawing;
-use std::hash::Hasher;
+use std::hash::{ Hash, Hasher };
 
 #[derive(Debug, Default)]
 pub struct BufferDescription<'a> {
@@ -68,6 +68,25 @@ pub enum BufferSource<'a> {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     CUDABuffer {
         buffer: *mut std::ffi::c_void // Cudeviceptr
+    },
+    /// Native wgpu texture on a caller-owned device and queue.
+    /// - When `texture_copy` is `false`: input requires `TEXTURE_BINDING`, output requires `RENDER_ATTACHMENT`
+    ///   (with exact dimensions matching `BufferDescription::size`). Gyroflow retains a cloned handle to the
+    ///   texture in `WgpuWrapper` (and its thread-local cache when enabled), so reuse persistent textures in
+    ///   this mode or set `texture_copy: true` for transient textures.
+    /// - When `texture_copy` is `true`: input requires `COPY_SRC`, output requires `COPY_DST`.
+    WgpuTexture {
+        texture: &'a ::wgpu::Texture,
+        device: &'a ::wgpu::Device,
+        queue: &'a ::wgpu::Queue,
+    },
+    /// Native wgpu buffer on a caller-owned device and queue.
+    /// - Input requires `COPY_SRC`, output requires `COPY_DST`.
+    /// - Row stride (`BufferDescription::size.2`) must be a multiple of `wgpu::COPY_BYTES_PER_ROW_ALIGNMENT` (256 bytes).
+    WgpuBuffer {
+        buffer: &'a ::wgpu::Buffer,
+        device: &'a ::wgpu::Device,
+        queue: &'a ::wgpu::Queue,
     },
 }
 impl<'a> BufferDescription<'a> {
@@ -136,6 +155,20 @@ impl<'a> BufferDescription<'a> {
                     hasher.write_u64(*buffer as u64);
                 }
                 hasher.write_u64(*command_queue as u64);
+            },
+            BufferSource::WgpuTexture { texture, device, queue } => {
+                hasher.write_u8(1);
+                hasher.write_u8(self.texture_copy as u8);
+                if !self.texture_copy {
+                    texture.hash(&mut hasher);
+                }
+                device.hash(&mut hasher);
+                queue.hash(&mut hasher);
+            },
+            BufferSource::WgpuBuffer { device, queue, .. } => {
+                hasher.write_u8(2);
+                device.hash(&mut hasher);
+                queue.hash(&mut hasher);
             },
         }
         hasher.finalize()

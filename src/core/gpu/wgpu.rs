@@ -7,7 +7,7 @@ use wgpu::Adapter;
 use wgpu::BufferUsages;
 use wgpu::util::DeviceExt;
 use parking_lot::{ RwLock, Mutex };
-use crate::gpu:: { Buffers, BufferSource };
+use crate::gpu::{ BufferDescription, Buffers, BufferSource };
 use crate::stabilization::KernelParams;
 use crate::stabilization::distortion_models::DistortionModel;
 use super::wgpu_interop::*;
@@ -19,6 +19,10 @@ pub enum WgpuError {
     NoAvailableAdapter,
     /// The CUDA device of this UUID has no Vulkan adapter (see `WgpuWrapper::cuda_adapter`)
     NoAdapterForCudaDevice(String),
+    /// Input and output wgpu resources belong to different devices/queues, or were mixed with incompatible native handles
+    DeviceMismatch,
+    /// Caller-provided wgpu texture or buffer does not satisfy format, dimension, alignment, or usage requirements
+    InvalidBuffer(String),
 }
 
 enum PipelineType {
@@ -253,23 +257,38 @@ impl WgpuWrapper {
 
         let drawing_enabled = (params.flags & 8) == 8;
 
-        let adapter_initialized = ADAPTERS.read().get(ADAPTER.load(SeqCst)).is_some();
-        if !adapter_initialized { Self::initialize_context(); }
+        validate_wgpu_buffer(&buffers.input, wgpu_format.0, true)?;
+        validate_wgpu_buffer(&buffers.output, wgpu_format.0, false)?;
 
-        let adapter = match &buffers.input.data {
-            #[cfg(any(target_os = "windows", target_os = "linux"))]
-            BufferSource::CUDABuffer { .. } => Some(Self::cuda_adapter().ok_or_else(|| {
-                WgpuError::NoAdapterForCudaDevice(super::wgpu_interop_cuda::current_device_uuid().map(|x| super::wgpu_interop_cuda::uuid_string(&x)).unwrap_or_default())
-            })?),
-            _ => ADAPTERS.read().get(ADAPTER.load(SeqCst)).cloned()
+        let external_ctx = extract_external_wgpu_context(buffers)?;
+        let adapter = if external_ctx.is_some() {
+            None
+        } else {
+            let adapter_initialized = ADAPTERS.read().get(ADAPTER.load(SeqCst)).is_some();
+            if !adapter_initialized { Self::initialize_context(); }
+
+            match &buffers.input.data {
+                #[cfg(any(target_os = "windows", target_os = "linux"))]
+                BufferSource::CUDABuffer { .. } => Some(Self::cuda_adapter().ok_or_else(|| {
+                    WgpuError::NoAdapterForCudaDevice(super::wgpu_interop_cuda::current_device_uuid().map(|x| super::wgpu_interop_cuda::uuid_string(&x)).unwrap_or_default())
+                })?),
+                _ => ADAPTERS.read().get(ADAPTER.load(SeqCst)).cloned()
+            }
         };
 
-        if let Some(adapter) = adapter {
-            log::debug!("WGPU initializing adapter: {:?}", adapter.get_info());
+        if external_ctx.is_some() || adapter.is_some() {
+            if let Some(ref adapter) = adapter {
+                log::debug!("WGPU initializing adapter: {:?}", adapter.get_info());
+            }
             let (device, queue) = match &buffers.input.data {
+                _ if external_ctx.is_some() => {
+                    let (ext_device, ext_queue) = external_ctx.unwrap();
+                    (ext_device.clone(), ext_queue.clone())
+                },
                 #[cfg(any(target_os = "macos", target_os = "ios"))]
                 BufferSource::Metal { command_queue, .. } |
                 BufferSource::MetalBuffer { command_queue, .. } if !(*command_queue).is_null() => {
+                    let adapter = adapter.as_ref().unwrap();
                     unsafe {
                         use objc2::rc::Retained;
                         use objc2::runtime::ProtocolObject;
@@ -306,6 +325,7 @@ impl WgpuWrapper {
                     }
                 },
                 _ => {
+                    let adapter = adapter.as_ref().unwrap();
                     let max_buffer_bits = if cfg!(any(target_os = "android", target_os = "ios")) { 29 } else { 31 };
                     let max_storage_buffer_bits = if cfg!(any(target_os = "android", target_os = "ios")) { 27 } else { 31 };
                     let adapter_limits = adapter.limits();
@@ -354,9 +374,11 @@ impl WgpuWrapper {
                 }
             };
 
-            device.on_uncaptured_error(std::sync::Arc::new(|e| {
-                log::error!("Uncaptured device error: {e:?}");
-            }));
+            if external_ctx.is_none() {
+                device.on_uncaptured_error(std::sync::Arc::new(|e| {
+                    log::error!("Uncaptured device error: {e:?}");
+                }));
+            }
 
             let mut kernel = include_str!("wgpu_undistort.wgsl").to_string();
             //let mut kernel = std::fs::read_to_string("D:/programowanie/projekty/Rust/gyroflow/src/core/gpu/wgpu_undistort.wgsl").unwrap();
@@ -379,7 +401,7 @@ impl WgpuWrapper {
                 drawing_len = 16;
             }
 
-            let backend = adapter.get_info().backend;
+            let backend = adapter.as_ref().map(|a| a.get_info().backend);
             let in_texture = init_texture(&device, backend, &buffers.input, wgpu_format.0, true);
             let out_texture = init_texture(&device, backend, &buffers.output, wgpu_format.0, false);
 
@@ -405,7 +427,11 @@ impl WgpuWrapper {
             let padded_out_stride = output_stride + padding;
             let staging_size = padded_out_stride * output_height;
 
-            let staging_buffer = device.create_buffer(&wgpu::BufferDescriptor { size: staging_size as u64, usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST, label: None, mapped_at_creation: false });
+            let staging_buffer = if matches!(buffers.output.data, BufferSource::Cpu { .. }) {
+                Some(device.create_buffer(&wgpu::BufferDescriptor { size: staging_size as u64, usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST, label: None, mapped_at_creation: false }))
+            } else {
+                None
+            };
             let buf_matrices  = device.create_buffer(&wgpu::BufferDescriptor { size: params_size, usage: BufferUsages::STORAGE | BufferUsages::COPY_DST, label: None, mapped_at_creation: false });
             let buf_params = device.create_buffer(&wgpu::BufferDescriptor { size: std::mem::size_of::<KernelParams>() as u64, usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST, label: None, mapped_at_creation: false });
             let buf_drawing = device.create_buffer(&wgpu::BufferDescriptor { size: drawing_len as u64, usage: BufferUsages::STORAGE | BufferUsages::COPY_DST, label: None, mapped_at_creation: false });
@@ -536,7 +562,7 @@ impl WgpuWrapper {
             Ok(Self {
                 device,
                 queue,
-                staging_buffer: Some(staging_buffer),
+                staging_buffer,
                 out_texture,
                 in_texture,
                 buf_matrices: Some(buf_matrices),
@@ -564,6 +590,15 @@ impl WgpuWrapper {
         let out_size = (buffers.output.size.2 * buffers.output.size.1) as u64;
         if self.in_size  != in_size  { log::error!("Buffer size mismatch! {} vs {}", self.in_size,  in_size);  return false; }
         if self.out_size != out_size { log::error!("Buffer size mismatch! {} vs {}", self.out_size, out_size); return false; }
+
+        if let Err(e) = validate_wgpu_buffer(&buffers.input, self.pixel_format, true) {
+            log::error!("Invalid wgpu input buffer: {e:?}");
+            return false;
+        }
+        if let Err(e) = validate_wgpu_buffer(&buffers.output, self.pixel_format, false) {
+            log::error!("Invalid wgpu output buffer: {e:?}");
+            return false;
+        }
 
         let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
 
@@ -614,7 +649,7 @@ impl WgpuWrapper {
             }
         }
 
-        let _temp_texture2 = handle_output_texture(&self.device, &buffers.output, &self.queue, &mut encoder, &self.out_texture, self.pixel_format, self.staging_buffer.as_ref().unwrap(), self.padded_out_stride);
+        let _temp_texture2 = handle_output_texture(&self.device, &buffers.output, &self.queue, &mut encoder, &self.out_texture, self.pixel_format, self.staging_buffer.as_ref(), self.padded_out_stride);
 
         let sub_index: Option<wgpu::SubmissionIndex> = self.queue.submit(Some(encoder.finish())).into();
 
@@ -665,8 +700,106 @@ impl WgpuWrapper {
     }
 }
 
-pub fn is_buffer_supported(buffers: &Buffers) -> bool {
-    match buffers.input.data {
+fn extract_wgpu_device_queue<'a>(source: &'a BufferSource<'a>) -> Option<(&'a wgpu::Device, &'a wgpu::Queue)> {
+    match source {
+        BufferSource::WgpuTexture { device, queue, .. } |
+        BufferSource::WgpuBuffer  { device, queue, .. } => Some((device, queue)),
+        _ => None,
+    }
+}
+
+fn extract_external_wgpu_context<'a>(buffers: &'a Buffers<'a>) -> Result<Option<(&'a wgpu::Device, &'a wgpu::Queue)>, WgpuError> {
+    let in_ctx = extract_wgpu_device_queue(&buffers.input.data);
+    let out_ctx = extract_wgpu_device_queue(&buffers.output.data);
+    match (in_ctx, out_ctx) {
+        (Some((in_dev, in_q)), Some((out_dev, out_q))) => {
+            if in_dev != out_dev || in_q != out_q {
+                return Err(WgpuError::DeviceMismatch);
+            }
+            Ok(Some((in_dev, in_q)))
+        },
+        (Some(ctx), None) => {
+            if !matches!(buffers.output.data, BufferSource::Cpu { .. }) {
+                return Err(WgpuError::DeviceMismatch);
+            }
+            Ok(Some(ctx))
+        },
+        (None, Some(ctx)) => {
+            if !matches!(buffers.input.data, BufferSource::Cpu { .. }) {
+                return Err(WgpuError::DeviceMismatch);
+            }
+            Ok(Some(ctx))
+        },
+        (None, None) => Ok(None),
+    }
+}
+
+fn validate_wgpu_buffer(buf: &BufferDescription, format: wgpu::TextureFormat, is_in: bool) -> Result<(), WgpuError> {
+    let side = if is_in { "input" } else { "output" };
+    match &buf.data {
+        BufferSource::WgpuTexture { texture, .. } => {
+            if texture.format() != format {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuTexture {side} format mismatch: expected {format:?}, got {:?}",
+                    texture.format()
+                )));
+            }
+            if !is_in && !buf.texture_copy {
+                if texture.width() != buf.size.0 as u32 || texture.height() != buf.size.1 as u32 {
+                    return Err(WgpuError::InvalidBuffer(format!(
+                        "WgpuTexture output size {}x{} must match {}x{} when texture_copy is false",
+                        texture.width(), texture.height(), buf.size.0, buf.size.1
+                    )));
+                }
+            } else if texture.width() < buf.size.0 as u32 || texture.height() < buf.size.1 as u32 {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuTexture {side} size {}x{} is smaller than required {}x{}",
+                    texture.width(), texture.height(), buf.size.0, buf.size.1
+                )));
+            }
+            let required_usage = match (is_in, buf.texture_copy) {
+                (true,  false) => wgpu::TextureUsages::TEXTURE_BINDING,
+                (true,  true)  => wgpu::TextureUsages::COPY_SRC,
+                (false, false) => wgpu::TextureUsages::RENDER_ATTACHMENT,
+                (false, true)  => wgpu::TextureUsages::COPY_DST,
+            };
+            if !texture.usage().contains(required_usage) {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuTexture {side} missing required usage {required_usage:?} (has {:?})",
+                    texture.usage()
+                )));
+            }
+        },
+        BufferSource::WgpuBuffer { buffer, .. } => {
+            let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize;
+            if buf.size.2 % align != 0 {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuBuffer {side} stride {} must be a multiple of COPY_BYTES_PER_ROW_ALIGNMENT ({align})",
+                    buf.size.2
+                )));
+            }
+            let required_size = (buf.size.2 * buf.size.1) as u64;
+            if buffer.size() < required_size {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuBuffer {side} size {} is smaller than required {required_size}",
+                    buffer.size()
+                )));
+            }
+            let required_usage = if is_in { wgpu::BufferUsages::COPY_SRC } else { wgpu::BufferUsages::COPY_DST };
+            if !buffer.usage().contains(required_usage) {
+                return Err(WgpuError::InvalidBuffer(format!(
+                    "WgpuBuffer {side} missing required usage {required_usage:?} (has {:?})",
+                    buffer.usage()
+                )));
+            }
+        },
+        _ => { }
+    }
+    Ok(())
+}
+
+fn is_source_supported(source: &BufferSource) -> bool {
+    match source {
         BufferSource::None           => false,
         BufferSource::Cpu     { .. } => true,
         BufferSource::OpenGL  { .. } => false,
@@ -680,7 +813,23 @@ pub fn is_buffer_supported(buffers: &Buffers) -> bool {
         BufferSource::CUDABuffer{ .. } => true,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { .. } | BufferSource::MetalBuffer { .. } => true,
+        BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => true,
     }
+}
+
+pub fn is_buffer_supported(buffers: &Buffers) -> bool {
+    if !is_source_supported(&buffers.input.data) || !is_source_supported(&buffers.output.data) {
+        return false;
+    }
+    let in_ext = extract_wgpu_device_queue(&buffers.input.data).is_some();
+    let out_ext = extract_wgpu_device_queue(&buffers.output.data).is_some();
+    if in_ext && !out_ext && !matches!(buffers.output.data, BufferSource::Cpu { .. }) {
+        return false;
+    }
+    if out_ext && !in_ext && !matches!(buffers.input.data, BufferSource::Cpu { .. }) {
+        return false;
+    }
+    true
 }
 
 #[cfg(all(test, any(target_os = "windows", target_os = "linux")))]
@@ -710,5 +859,427 @@ mod tests {
         let adapter = WgpuWrapper::cuda_adapter().expect("the CUDA device's Vulkan adapter");
         println!("Found: {:?}", adapter.get_info());
         assert_eq!(vulkan_device_uuid(&adapter), Some(uuid));
+    }
+}
+
+#[cfg(test)]
+mod wgpu_native_tests {
+    use super::*;
+    use crate::StabilizationManager;
+    use crate::stabilization::{ PixelType, RGBA8, RGBA16 };
+
+    fn create_test_device_queue() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = instance_with(BACKENDS);
+        let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
+            power_preference: wgpu::PowerPreference::HighPerformance,
+            force_fallback_adapter: false,
+            compatible_surface: None,
+            apply_limit_buckets: false,
+        })).ok()?;
+        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+            label: Some("test-external-device"),
+            required_features: wgpu::Features::empty(),
+            required_limits: wgpu::Limits::default(),
+            memory_hints: wgpu::MemoryHints::Performance,
+            trace: wgpu::Trace::Off,
+            experimental_features: wgpu::ExperimentalFeatures::disabled(),
+            ..Default::default()
+        })).ok()?;
+        Some((device, queue))
+    }
+
+    fn make_test_manager(w: usize, h: usize) -> StabilizationManager {
+        let mgr = StabilizationManager::default();
+        mgr.set_size(w, h);
+        mgr.set_output_size(w, h);
+        {
+            let mut params = mgr.params.write();
+            params.fov = 0.85;
+            params.video_rotation = 7.5;
+            params.fps = 30.0;
+            params.frame_count = 10;
+            params.duration_ms = 333.33;
+        }
+        mgr.recompute_undistortion();
+        mgr
+    }
+
+    fn make_pattern_rgba8(w: usize, h: usize, seed: u8) -> Vec<u8> {
+        let mut data = vec![0u8; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                data[i]     = ((x * 5 + seed as usize) % 256) as u8;
+                data[i + 1] = ((y * 7 + seed as usize) % 256) as u8;
+                data[i + 2] = (((x ^ y) * 3 + seed as usize) % 256) as u8;
+                data[i + 3] = 255;
+            }
+        }
+        data
+    }
+
+    fn make_pattern_rgba16(w: usize, h: usize, seed: u16) -> Vec<u8> {
+        let mut pixels = vec![0u16; w * h * 4];
+        for y in 0..h {
+            for x in 0..w {
+                let i = (y * w + x) * 4;
+                pixels[i]     = ((x * 97 + y * 13 + seed as usize) % 65535) as u16;
+                pixels[i + 1] = ((y * 131 + x * 7 + seed as usize) % 65535) as u16;
+                pixels[i + 2] = (((x ^ y) * 53 + seed as usize) % 65535) as u16;
+                pixels[i + 3] = 65535;
+            }
+        }
+        bytemuck::cast_slice(&pixels).to_vec()
+    }
+
+    fn read_wgpu_buffer(device: &wgpu::Device, queue: &wgpu::Queue, src: &wgpu::Buffer, size: usize) -> Vec<u8> {
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("test-readback"),
+            size: size as u64,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        encoder.copy_buffer_to_buffer(src, 0, &staging, 0, size as u64);
+        queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (tx, rx) = futures_intrusive::channel::shared::oneshot_channel();
+        slice.map_async(wgpu::MapMode::Read, move |r| tx.send(r).unwrap());
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        pollster::block_on(rx.receive()).unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap().to_vec();
+        staging.unmap();
+        data
+    }
+
+    fn read_wgpu_texture(device: &wgpu::Device, queue: &wgpu::Queue, tex: &wgpu::Texture, w: usize, h: usize, stride: usize) -> Vec<u8> {
+        assert_eq!(stride % wgpu::COPY_BYTES_PER_ROW_ALIGNMENT as usize, 0);
+        let size = stride * h;
+        let staging = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("test-tex-readback"),
+            size: size as u64,
+            usage: BufferUsages::MAP_READ | BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo { texture: tex, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyBufferInfo { buffer: &staging, layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride as u32), rows_per_image: None } },
+            wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+        );
+        queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (tx, rx) = futures_intrusive::channel::shared::oneshot_channel();
+        slice.map_async(wgpu::MapMode::Read, move |r| tx.send(r).unwrap());
+        let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        pollster::block_on(rx.receive()).unwrap().unwrap();
+        let data = slice.get_mapped_range().unwrap().to_vec();
+        staging.unmap();
+        data
+    }
+
+    fn run_cpu_reference<T: PixelType>(mgr: &StabilizationManager, w: usize, h: usize, stride: usize, input: &[u8]) -> Vec<u8> {
+        let mut in_buf = input.to_vec();
+        let mut out_buf = vec![0u8; stride * h];
+        let mut buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::Cpu { buffer: &mut in_buf }, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::Cpu { buffer: &mut out_buf }, ..Default::default() },
+        };
+        let info = mgr.process_pixels::<T>(0, Some(0), &mut buffers).expect("CPU-backed wgpu reference should succeed");
+        assert_eq!(info.backend, "wgpu");
+        out_buf
+    }
+
+    fn create_texture_with_data(device: &wgpu::Device, queue: &wgpu::Queue, w: usize, h: usize, stride: usize, format: wgpu::TextureFormat, usage: wgpu::TextureUsages, data: Option<&[u8]>) -> wgpu::Texture {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format,
+            usage,
+            texture_binding_view_dimension: None,
+            view_formats: &[],
+        });
+        if let Some(bytes) = data {
+            queue.write_texture(
+                tex.as_image_copy(),
+                bytes,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(stride as u32), rows_per_image: None },
+                wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+            );
+        }
+        tex
+    }
+
+    #[test]
+    fn wgpu_texture_zero_copy_matches_cpu() {
+        let Some((device, queue)) = create_test_device_queue() else { return; };
+        let (w, h) = (64, 48); // 64 * 4 = 256 B (RGBA8), 64 * 8 = 512 B (RGBA16)
+
+        // RGBA16
+        {
+            let stride = w * 8;
+            let input = make_pattern_rgba16(w, h, 1);
+            let mgr_ref = make_test_manager(w, h);
+            let expected = run_cpu_reference::<RGBA16>(&mgr_ref, w, h, stride, &input);
+            assert_ne!(expected, input, "test transform should modify pixels");
+
+            let in_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, Some(&input));
+            let out_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, None);
+
+            let mgr = make_test_manager(w, h);
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &in_tex, device: &device, queue: &queue }, texture_copy: false, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &out_tex, device: &device, queue: &queue }, texture_copy: false, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA16>(0, Some(0), &mut buffers).expect("WgpuTexture RGBA16 should succeed");
+            assert_eq!(info.backend, "wgpu");
+            let actual = read_wgpu_texture(&device, &queue, &out_tex, w, h, stride);
+            assert_eq!(actual, expected, "WgpuTexture RGBA16 output must match Cpu->Cpu wgpu output");
+        }
+
+        // RGBA8
+        {
+            let stride = w * 4;
+            let input = make_pattern_rgba8(w, h, 3);
+            let mgr_ref = make_test_manager(w, h);
+            let expected = run_cpu_reference::<RGBA8>(&mgr_ref, w, h, stride, &input);
+
+            let in_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, Some(&input));
+            let out_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC, None);
+
+            let mgr = make_test_manager(w, h);
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &in_tex, device: &device, queue: &queue }, texture_copy: false, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &out_tex, device: &device, queue: &queue }, texture_copy: false, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA8>(0, Some(0), &mut buffers).expect("WgpuTexture RGBA8 should succeed");
+            assert_eq!(info.backend, "wgpu");
+            let actual = read_wgpu_texture(&device, &queue, &out_tex, w, h, stride);
+            assert_eq!(actual, expected, "WgpuTexture RGBA8 output must match Cpu->Cpu wgpu output");
+        }
+    }
+
+    #[test]
+    fn wgpu_texture_copy_matches_cpu() {
+        let Some((device, queue)) = create_test_device_queue() else { return; };
+        let (w, h) = (64, 48);
+        let stride = w * 8;
+        let mgr_ref = make_test_manager(w, h);
+        let mgr = make_test_manager(w, h);
+
+        // Two frames with swapped textures to ensure texture_copy works without recreating bindings
+        for seed in [11u16, 29u16] {
+            let input = make_pattern_rgba16(w, h, seed);
+            let expected = run_cpu_reference::<RGBA16>(&mgr_ref, w, h, stride, &input);
+
+            let in_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::COPY_SRC | wgpu::TextureUsages::COPY_DST, Some(&input));
+            let out_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC, None);
+
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &in_tex, device: &device, queue: &queue }, texture_copy: true, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &out_tex, device: &device, queue: &queue }, texture_copy: true, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA16>(0, Some(0), &mut buffers).expect("WgpuTexture (texture_copy) should succeed");
+            assert_eq!(info.backend, "wgpu");
+            let actual = read_wgpu_texture(&device, &queue, &out_tex, w, h, stride);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn wgpu_buffer_matches_cpu() {
+        let Some((device, queue)) = create_test_device_queue() else { return; };
+        let (w, h) = (64, 48);
+
+        // RGBA16 with swapped buffers across frames
+        {
+            let stride = w * 8; // 512 B (multiple of 256)
+            let mgr_ref = make_test_manager(w, h);
+            let mgr = make_test_manager(w, h);
+
+            for seed in [5u16, 42u16] {
+                let input = make_pattern_rgba16(w, h, seed);
+                let expected = run_cpu_reference::<RGBA16>(&mgr_ref, w, h, stride, &input);
+
+                let in_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: None,
+                    contents: &input,
+                    usage: BufferUsages::COPY_SRC,
+                });
+                let out_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                    label: None,
+                    size: (stride * h) as u64,
+                    usage: BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                    mapped_at_creation: false,
+                });
+
+                let mut buffers = Buffers {
+                    input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &in_buf, device: &device, queue: &queue }, ..Default::default() },
+                    output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &out_buf, device: &device, queue: &queue }, ..Default::default() },
+                };
+                let info = mgr.process_pixels::<RGBA16>(0, Some(0), &mut buffers).expect("WgpuBuffer RGBA16 should succeed");
+                assert_eq!(info.backend, "wgpu");
+                let actual = read_wgpu_buffer(&device, &queue, &out_buf, stride * h);
+                assert_eq!(actual, expected);
+            }
+        }
+
+        // RGBA8
+        {
+            let stride = w * 4; // 256 B (multiple of 256)
+            let input = make_pattern_rgba8(w, h, 9);
+            let mgr_ref = make_test_manager(w, h);
+            let expected = run_cpu_reference::<RGBA8>(&mgr_ref, w, h, stride, &input);
+
+            let in_buf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: None,
+                contents: &input,
+                usage: BufferUsages::COPY_SRC,
+            });
+            let out_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: (stride * h) as u64,
+                usage: BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            });
+
+            let mgr = make_test_manager(w, h);
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &in_buf, device: &device, queue: &queue }, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &out_buf, device: &device, queue: &queue }, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA8>(0, Some(0), &mut buffers).expect("WgpuBuffer RGBA8 should succeed");
+            assert_eq!(info.backend, "wgpu");
+            let actual = read_wgpu_buffer(&device, &queue, &out_buf, stride * h);
+            assert_eq!(actual, expected);
+        }
+    }
+
+    #[test]
+    fn wgpu_mixed_cpu_and_wgpu_matches_cpu() {
+        let Some((device, queue)) = create_test_device_queue() else { return; };
+        let (w, h) = (64, 48);
+        let stride = w * 8;
+        let input = make_pattern_rgba16(w, h, 7);
+        let mgr_ref = make_test_manager(w, h);
+        let expected = run_cpu_reference::<RGBA16>(&mgr_ref, w, h, stride, &input);
+
+        // Cpu -> WgpuBuffer
+        {
+            let mut in_cpu = input.clone();
+            let out_buf = device.create_buffer(&wgpu::BufferDescriptor {
+                label: None,
+                size: (stride * h) as u64,
+                usage: BufferUsages::COPY_DST | BufferUsages::COPY_SRC,
+                mapped_at_creation: false,
+            });
+            let mgr = make_test_manager(w, h);
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::Cpu { buffer: &mut in_cpu }, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &out_buf, device: &device, queue: &queue }, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA16>(0, Some(0), &mut buffers).expect("Cpu -> WgpuBuffer should succeed");
+            assert_eq!(info.backend, "wgpu");
+            let actual = read_wgpu_buffer(&device, &queue, &out_buf, stride * h);
+            assert_eq!(actual, expected);
+        }
+
+        // WgpuTexture -> Cpu
+        {
+            let in_tex = create_texture_with_data(&device, &queue, w, h, stride, wgpu::TextureFormat::Rgba16Uint, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST, Some(&input));
+            let mut out_cpu = vec![0u8; stride * h];
+            let mgr = make_test_manager(w, h);
+            let mut buffers = Buffers {
+                input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &in_tex, device: &device, queue: &queue }, texture_copy: false, ..Default::default() },
+                output: BufferDescription { size: (w, h, stride), data: BufferSource::Cpu { buffer: &mut out_cpu }, ..Default::default() },
+            };
+            let info = mgr.process_pixels::<RGBA16>(0, Some(0), &mut buffers).expect("WgpuTexture -> Cpu should succeed");
+            assert_eq!(info.backend, "wgpu");
+            assert_eq!(out_cpu, expected);
+        }
+    }
+
+    #[test]
+    fn wgpu_validation_errors() {
+        let Some((dev1, q1)) = create_test_device_queue() else { return; };
+        let Some((dev2, q2)) = create_test_device_queue() else { return; };
+        let (w, h) = (64, 48);
+        let stride = w * 8;
+        let fmt = RGBA16::wgpu_format().unwrap();
+        let mut params = KernelParams::default();
+        params.width = w as i32;
+        params.height = h as i32;
+        params.stride = stride as i32;
+        params.output_width = w as i32;
+        params.output_height = h as i32;
+        params.output_stride = stride as i32;
+        params.pix_element_count = 4;
+        params.bytes_per_pixel = 8;
+
+        // 1. Mismatched devices
+        let t1 = create_texture_with_data(&dev1, &q1, w, h, stride, fmt.0, wgpu::TextureUsages::TEXTURE_BINDING, None);
+        let t2 = create_texture_with_data(&dev2, &q2, w, h, stride, fmt.0, wgpu::TextureUsages::RENDER_ATTACHMENT, None);
+        let buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &t1, device: &dev1, queue: &q1 }, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &t2, device: &dev2, queue: &q2 }, ..Default::default() },
+        };
+        assert!(matches!(WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &buffers, 16), Err(WgpuError::DeviceMismatch)));
+
+        // 2. Unaligned WgpuBuffer stride (not a multiple of 256)
+        let bad_stride = 48 * 8; // 384 B (not divisible by 256)
+        let b_in = dev1.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bad_stride * h) as u64, usage: BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let b_out = dev1.create_buffer(&wgpu::BufferDescriptor { label: None, size: (bad_stride * h) as u64, usage: BufferUsages::COPY_DST, mapped_at_creation: false });
+        let buffers = Buffers {
+            input: BufferDescription { size: (48, h, bad_stride), data: BufferSource::WgpuBuffer { buffer: &b_in, device: &dev1, queue: &q1 }, ..Default::default() },
+            output: BufferDescription { size: (48, h, bad_stride), data: BufferSource::WgpuBuffer { buffer: &b_out, device: &dev1, queue: &q1 }, ..Default::default() },
+        };
+        assert!(matches!(WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &buffers, 16), Err(WgpuError::InvalidBuffer(_))));
+
+        // 3. Wrong WgpuTexture format
+        let wrong_fmt_tex = create_texture_with_data(&dev1, &q1, w, h, w * 4, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING, None);
+        let ok_out_tex = create_texture_with_data(&dev1, &q1, w, h, stride, fmt.0, wgpu::TextureUsages::RENDER_ATTACHMENT, None);
+        let buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &wrong_fmt_tex, device: &dev1, queue: &q1 }, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &ok_out_tex, device: &dev1, queue: &q1 }, ..Default::default() },
+        };
+        assert!(matches!(WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &buffers, 16), Err(WgpuError::InvalidBuffer(_))));
+
+        // 4. Missing required WgpuTexture usage
+        let no_binding_tex = create_texture_with_data(&dev1, &q1, w, h, stride, fmt.0, wgpu::TextureUsages::COPY_SRC, None);
+        let buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &no_binding_tex, device: &dev1, queue: &q1 }, texture_copy: false, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &ok_out_tex, device: &dev1, queue: &q1 }, texture_copy: false, ..Default::default() },
+        };
+        assert!(matches!(WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &buffers, 16), Err(WgpuError::InvalidBuffer(_))));
+
+        // 5. Oversized output WgpuTexture when texture_copy is false
+        let oversized_out_tex = create_texture_with_data(&dev1, &q1, w + 16, h, (w + 16) * 8, fmt.0, wgpu::TextureUsages::RENDER_ATTACHMENT, None);
+        let buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &t1, device: &dev1, queue: &q1 }, texture_copy: false, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuTexture { texture: &oversized_out_tex, device: &dev1, queue: &q1 }, texture_copy: false, ..Default::default() },
+        };
+        assert!(matches!(WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &buffers, 16), Err(WgpuError::InvalidBuffer(_))));
+
+        // 6. Cache-hit validation in undistort_image rejects a swapped undersized WgpuBuffer without panicking
+        let ok_in_buf = dev1.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * h) as u64, usage: BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let ok_out_buf = dev1.create_buffer(&wgpu::BufferDescriptor { label: None, size: (stride * h) as u64, usage: BufferUsages::COPY_DST, mapped_at_creation: false });
+        let ok_buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &ok_in_buf, device: &dev1, queue: &q1 }, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &ok_out_buf, device: &dev1, queue: &q1 }, ..Default::default() },
+        };
+        let wrapper = WgpuWrapper::new(&params, fmt, DistortionModel::default(), None, &ok_buffers, 16).expect("valid WgpuBuffer wrapper");
+        let small_out_buf = dev1.create_buffer(&wgpu::BufferDescriptor { label: None, size: 256, usage: BufferUsages::COPY_DST, mapped_at_creation: false });
+        let mut bad_buffers = Buffers {
+            input: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &ok_in_buf, device: &dev1, queue: &q1 }, ..Default::default() },
+            output: BufferDescription { size: (w, h, stride), data: BufferSource::WgpuBuffer { buffer: &small_out_buf, device: &dev1, queue: &q1 }, ..Default::default() },
+        };
+        let mut itm = crate::stabilization::FrameTransform::default();
+        itm.kernel_params = params;
+        assert!(!wrapper.undistort_image(&mut bad_buffers, &itm, &[]));
     }
 }
