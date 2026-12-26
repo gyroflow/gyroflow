@@ -458,8 +458,8 @@ impl OclWrapper {
     }
 }
 
-pub fn is_buffer_supported(buffers: &Buffers) -> bool {
-    match buffers.input.data {
+fn is_source_supported(source: &BufferSource) -> bool {
+    match source {
         BufferSource::None           => false,
         BufferSource::Cpu     { .. } => true,
         BufferSource::OpenGL  { .. } => true,
@@ -472,5 +472,10 @@ pub fn is_buffer_supported(buffers: &Buffers) -> bool {
         BufferSource::CUDABuffer{ .. } => false,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { .. } | BufferSource::MetalBuffer { .. } => false,
+        BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => false,
     }
+}
+
+pub fn is_buffer_supported(buffers: &Buffers) -> bool {
+    is_source_supported(&buffers.input.data) && is_source_supported(&buffers.output.data)
 }

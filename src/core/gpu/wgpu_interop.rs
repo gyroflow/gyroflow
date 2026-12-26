@@ -41,7 +41,7 @@ pub struct TextureHolder {
     pub wgpu_buffer: Option<wgpu::Buffer>
 }
 
-pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferDescription, format: wgpu::TextureFormat, is_in: bool) -> TextureHolder {
+pub fn init_texture(device: &wgpu::Device, backend: Option<wgpu::Backend>, buf: &BufferDescription, format: wgpu::TextureFormat, is_in: bool) -> TextureHolder {
     let usage = if is_in {
         wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST
     } else {
@@ -69,7 +69,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
         },
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { texture, .. } => {
-            if backend != wgpu::Backend::Metal { panic!("Unsupported backend!"); }
+            if backend != Some(wgpu::Backend::Metal) { panic!("Unsupported backend!"); }
             TextureHolder {
                 wgpu_texture: Some(if buf.texture_copy {
                     device.create_texture(&desc)
@@ -82,7 +82,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
         },
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::MetalBuffer { buffer, .. } => {
-            if backend != wgpu::Backend::Metal { panic!("Unsupported backend!"); }
+            if backend != Some(wgpu::Backend::Metal) { panic!("Unsupported backend!"); }
 
             let use_buffer_directly = false;
             if use_buffer_directly {
@@ -124,7 +124,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
         #[cfg(any(target_os = "windows", target_os = "linux"))]
         BufferSource::CUDABuffer { .. } => {
             match backend {
-                wgpu::Backend::Vulkan => {
+                Some(wgpu::Backend::Vulkan) => {
                     let use_buffer_directly = format != wgpu::TextureFormat::Rgba16Float;
                     if use_buffer_directly {
                         let (buffer, mem) = super::wgpu_interop_cuda::create_vk_buffer_backed_by_cuda_memory(&device, buf.size).unwrap(); // TODO: unwrap
@@ -143,7 +143,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
                     }
                 },
                 #[cfg(target_os = "windows")]
-                wgpu::Backend::Dx12 => {
+                Some(wgpu::Backend::Dx12) => {
                     let use_buffer_directly = false;
                     let size = if use_buffer_directly {
                         (buf.size.2 * buf.size.1) as usize
@@ -197,7 +197,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
                 assert_eq!(desc11.Height, buf.size.1 as u32);
 
                 match backend {
-                    wgpu::Backend::Vulkan => {
+                    Some(wgpu::Backend::Vulkan) => {
                         let (image, dx_tex) = create_vk_image_from_d3d11_texture(&device, d3d11_device, texture).unwrap(); // TODO: unwrap
 
                         TextureHolder {
@@ -206,7 +206,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
                             native_texture: dx_tex.map(|x| NativeTexture::D3D11(x))
                         }
                     },
-                    wgpu::Backend::Dx12 => {
+                    Some(wgpu::Backend::Dx12) => {
                         let (d3d12_resource, dx11_tex) = create_dx12_resource_from_d3d11_texture(&device, d3d11_device, texture).unwrap(); // TODO: unwrap
 
                         TextureHolder {
@@ -229,7 +229,7 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
             use ash::vk::Handle;
 
             match backend {
-                wgpu::Backend::Vulkan => {
+                Some(wgpu::Backend::Vulkan) => {
                     TextureHolder {
                         wgpu_texture: Some(if buf.texture_copy {
                             device.create_texture(&desc)
@@ -264,6 +264,24 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
                 _ => {
                     panic!("Unsupported backend!")
                 }
+            }
+        },
+        BufferSource::WgpuTexture { texture, .. } => {
+            TextureHolder {
+                wgpu_texture: Some(if buf.texture_copy {
+                    device.create_texture(&desc)
+                } else {
+                    texture.clone()
+                }),
+                wgpu_buffer: None,
+                native_texture: None
+            }
+        },
+        BufferSource::WgpuBuffer { .. } => {
+            TextureHolder {
+                wgpu_texture: Some(device.create_texture(&desc)),
+                wgpu_buffer: None,
+                native_texture: None
             }
         },
         _ => {
@@ -365,13 +383,29 @@ pub fn handle_input_texture(device: &wgpu::Device, buf: &BufferDescription, queu
                 }
             }
         },
+        BufferSource::WgpuTexture { texture, .. } => {
+            if buf.texture_copy {
+                encoder.copy_texture_to_texture(
+                    TexelCopyTextureInfo { texture, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                    TexelCopyTextureInfo { texture: in_texture.wgpu_texture.as_ref().unwrap(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                    size
+                );
+            }
+        },
+        BufferSource::WgpuBuffer { buffer, .. } => {
+            encoder.copy_buffer_to_texture(
+                TexelCopyBufferInfo { buffer, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(buf.size.2 as u32), rows_per_image: None } },
+                TexelCopyTextureInfo { texture: in_texture.wgpu_texture.as_ref().unwrap(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                size
+            );
+        },
         _ => { }
     }
 
     temp_texture
 }
 
-pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, out_texture: &TextureHolder, format: wgpu::TextureFormat, staging_buffer: &wgpu::Buffer, padded_stride: u32) -> Option<wgpu::Texture> {
+pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, out_texture: &TextureHolder, format: wgpu::TextureFormat, staging_buffer: Option<&wgpu::Buffer>, padded_stride: u32) -> Option<wgpu::Texture> {
     let mut temp_texture = None;
 
     let size = Extent3d { width: buf.size.0 as u32, height: buf.size.1 as u32, depth_or_array_layers: 1 };
@@ -380,7 +414,7 @@ pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _qu
         BufferSource::Cpu { .. } => {
             encoder.copy_texture_to_buffer(
                 TexelCopyTextureInfo { texture: out_texture.wgpu_texture.as_ref().unwrap(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
-                TexelCopyBufferInfo { buffer: staging_buffer, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded_stride), rows_per_image: None } },
+                TexelCopyBufferInfo { buffer: staging_buffer.unwrap(), layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(padded_stride), rows_per_image: None } },
                 size
             );
         },
@@ -446,6 +480,22 @@ pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _qu
                 }
             }
         }
+        BufferSource::WgpuTexture { texture, .. } => {
+            if buf.texture_copy {
+                encoder.copy_texture_to_texture(
+                    TexelCopyTextureInfo { texture: out_texture.wgpu_texture.as_ref().unwrap(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                    TexelCopyTextureInfo { texture, mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                    size
+                );
+            }
+        },
+        BufferSource::WgpuBuffer { buffer, .. } => {
+            encoder.copy_texture_to_buffer(
+                TexelCopyTextureInfo { texture: out_texture.wgpu_texture.as_ref().unwrap(), mip_level: 0, origin: Origin3d::ZERO, aspect: TextureAspect::All },
+                TexelCopyBufferInfo { buffer, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(buf.size.2 as u32), rows_per_image: None } },
+                size
+            );
+        },
         _ => { }
     }
 
@@ -492,6 +542,9 @@ pub fn handle_output_texture_post(device: &wgpu::Device, buf: &BufferDescription
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { .. } | BufferSource::MetalBuffer { .. } => {
             let _ = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: None });
+        },
+        BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => {
+            // Submitted directly to the caller's wgpu::Queue; no CPU poll needed for GPU-side ordering.
         },
         _ => { }
     }

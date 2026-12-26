@@ -553,9 +553,9 @@ impl Stabilization {
                     let params = transform.kernel_params;
                     let distortion_model = self.compute_params.distortion_model.clone();
                     let digital_lens = self.compute_params.digital_lens.clone();
-                    let cl = std::panic::catch_unwind(|| {
+                    let cl = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         opencl::OclWrapper::new(&params, T::ocl_names(), distortion_model, digital_lens, buffers, canvas_len)
-                    });
+                    }));
                     match cl {
                         Ok(Ok(cl)) => {
                             if self.share_wgpu_instances {
@@ -596,9 +596,9 @@ impl Stabilization {
                     let params = transform.kernel_params;
                     let distortion_model = self.compute_params.distortion_model.clone();
                     let digital_lens = self.compute_params.digital_lens.clone();
-                    let wgpu = std::panic::catch_unwind(|| {
+                    let wgpu = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                         wgpu::WgpuWrapper::new(&params, T::wgpu_format().unwrap(), distortion_model, digital_lens, buffers, canvas_len)
-                    });
+                    }));
                     match wgpu {
                         Ok(Ok(wgpu)) => {
                             if self.share_wgpu_instances {
