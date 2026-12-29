@@ -10,6 +10,7 @@ use std::sync::atomic::{ AtomicUsize, Ordering };
 use nalgebra::Vector2;
 use argmin::{ core::{ CostFunction, Error, Executor }, solver::neldermead::NelderMead };
 use crate::stabilization::distortion_models::sony::{ Sony, MAX_SEGMENTS };
+use crate::stabilization_params::ReadoutDirection;
 
 pub mod breathing;
 
@@ -406,6 +407,8 @@ pub struct ISSamples {
     pub a: Vec<i32>,
     /// Per sample, the frames missing from the metadata before the sample's frame (`ISTemp::frames`)
     pub missing_frames: Vec<u32>,
+    /// Per sample, its time on the camera clock in µs, for a picture-timed source (`ISTemp::picture_timed`); empty for Sony
+    pub time_us: Vec<f64>,
 }
 impl ISSamples {
     /// The samples of the collected entries `entries`, alone: those of a segment of a video cut from recordings, whose
@@ -422,7 +425,17 @@ impl ISSamples {
             y: slice(&self.y),
             a: slice(&self.a),
             missing_frames: self.missing_frames.get(start..end).unwrap_or_default().to_vec(),
+            time_us: self.time_us.get(start..end).unwrap_or_default().to_vec(),
         }
+    }
+
+    /// A picture-timed source's samples (`ISTemp::picture_timed`) of the collected entries `entries`, by their times on
+    /// the camera clock, whichever message carries them
+    fn timeline(&self, entries: std::ops::Range<usize>) -> PictureTimeline {
+        if self.time_us.len() != self.t.len() { return PictureTimeline::default(); }
+        let start = self.per_frame_start_idx.get(entries.start).copied().unwrap_or(self.t.len());
+        let end = self.per_frame_start_idx.get(entries.end).copied().unwrap_or(self.t.len());
+        PictureTimeline::new((start..end).filter(|i| self.time_us[*i].is_finite()).map(|i| (self.time_us[i], nalgebra::Vector3::new(self.x[i] as f64, self.y[i] as f64, self.a[i] as f64))).collect())
     }
     /// The two samples in order, clamped to the last one
     fn sample_pair(&self, i1: usize, i2: usize) -> Option<(usize, usize)> {
@@ -447,12 +460,24 @@ impl ISSamples {
         self.sample_time_diff(frame_interval, i1, i2)?.checked_add(self.missing_time(frame_interval, i1, i2)?)
     }
 
-    fn search_idx(&self, frame_interval: i32, frame: usize, top_offset: f64, time_offset: f64) -> Option<(usize, f64)> {
+    /// The sample at `time_offset` on the frame's timeline, walking from the frame's first sample: forward to the first
+    /// sample after it when it is at or after that sample, else back to the last sample at or before it. Returns the
+    /// index, its time and whether the walk went forward.
+    ///
+    /// The reference walks forward for a time at or after the frame's reference (0) and back for one before it, and goes by
+    /// the top row's time for the bottom row's search too. Where the top row's exposure middle is before the reference and
+    /// the bottom row's after the frame's first sample (an exposure longer than the time to the first row's readout, or a
+    /// frame whose first sample is before its reference), it walks back for the bottom row: the spline ends at the
+    /// frame's first samples, and the rows below them read the last one. Those frames differ from the reference here. Elsewhere the two rules keep the same samples, a frame's first
+    /// sample being within a sample interval of its reference: a time between the two walks one sample back and keeps
+    /// one more, where the reference walks nowhere and keeps two
+    fn search_idx(&self, frame_interval: i32, frame: usize, time_offset: f64) -> Option<(usize, f64, bool)> {
         // Frames past the last sample (a stabilizer that stopped reporting) search from the last sample, like the reference clamps its lookups
         let start_idx = (*self.per_frame_start_idx.get(frame)?).min(self.t.len().checked_sub(1)?);
         let mut index = start_idx;
         let mut current_time = *self.t.get(start_idx)? as f64;
-        if top_offset >= 0.0 {
+        let forward = time_offset >= current_time;
+        if forward {
             while current_time <= time_offset && index < self.t.len() - 1 {
                 current_time += self.calc_time_diff(frame_interval, index, index + 1)? as f64;
                 index += 1;
@@ -463,12 +488,14 @@ impl ISSamples {
                 index -= 1;
             }
         }
-        Some((index, current_time))
+        Some((index, current_time, forward))
     }
 
+    /// The first sample of the spline for the top row's `top_offset`: one sample before it. A forward walk stopped at the
+    /// first sample after it, a backward one at the last sample at or before it
     fn search_top_idx2(&self, frame_interval: i32, frame: usize, top_offset: f64) -> Option<(usize, f64)> {
-        let (mut top_index, mut current_time) = self.search_idx(frame_interval, frame, top_offset, top_offset)?;
-        let adj = if top_offset >= 0.0 { 2 } else { 1 };
+        let (mut top_index, mut current_time, forward) = self.search_idx(frame_interval, frame, top_offset)?;
+        let adj = if forward { 2 } else { 1 };
         for _i in 0..adj {
             if top_index > 0 {
                 current_time -= self.calc_time_diff(frame_interval, top_index - 1, top_index)? as f64;
@@ -478,9 +505,11 @@ impl ISSamples {
         Some((top_index, current_time))
     }
 
-    fn search_bot_idx2(&self, frame_interval: i32, frame: usize, top_offset: f64, bot_offset: f64) -> Option<(usize, f64)> {
-        let (mut bot_index, mut current_time) = self.search_idx(frame_interval, frame, top_offset, bot_offset)?;
-        let adj = if bot_offset >= 0.0 { 2 } else { 1 };
+    /// The last sample of the spline for the bottom row's `bot_offset`, the reference's: two past the first sample after
+    /// it after a forward walk, one past the last sample at or before it after a backward one
+    fn search_bot_idx2(&self, frame_interval: i32, frame: usize, bot_offset: f64) -> Option<(usize, f64)> {
+        let (mut bot_index, mut current_time, forward) = self.search_idx(frame_interval, frame, bot_offset)?;
+        let adj = if forward { 2 } else { 1 };
         for _i in 0..adj {
             if bot_index > 0 {
                 current_time += self.calc_time_diff(frame_interval, bot_index, bot_index + 1)? as f64;
@@ -497,7 +526,7 @@ impl ISSamples {
         if self.t.is_empty() { return Some((spline, 0.0)); }
         let bot_offset = top_offset + readout_time;
         let (top_index, time) = self.search_top_idx2(frame_interval, frame, top_offset)?;
-        let (bot_index, bot_time) = self.search_bot_idx2(frame_interval, frame, top_offset, bot_offset)?;
+        let (bot_index, bot_time) = self.search_bot_idx2(frame_interval, frame, bot_offset)?;
         let n_entries = bot_index - top_index + 1;
 
         // The reference doesn't offset the rows when the found samples don't span the whole readout (only happens at the clip edges)
@@ -527,6 +556,111 @@ impl ISSamples {
     }
 }
 
+/// A picture-timed source's samples of one stabilizer (`ISTemp::picture_timed`) over a run of frames on one clock, in
+/// time order and each one once: a message may repeat the samples of the messages around it, and each message's times
+/// are rounded to whole µs from its own frame's start, so a repeated sample can come back a µs off (`SAME_SAMPLE_US`)
+#[derive(Default)]
+struct PictureTimeline {
+    times: Vec<f64>,
+    values: Vec<nalgebra::Vector3<f64>>,
+}
+impl PictureTimeline {
+    /// Samples closer than this are one
+    const SAME_SAMPLE_US: f64 = 2.0;
+    /// At most this many intervals of the spline over a frame's rows (`spline`)
+    const MAX_INTERVALS: usize = 24;
+
+    fn new(mut samples: Vec<(f64, nalgebra::Vector3<f64>)>) -> Self {
+        samples.sort_by(|a, b| a.0.total_cmp(&b.0));
+        samples.dedup_by(|later, kept| later.0 - kept.0 < Self::SAME_SAMPLE_US);
+        let (times, values) = samples.into_iter().unzip();
+        Self { times, values }
+    }
+
+    /// The cubic through the samples at their own times at `t`, their first and last ones held outside them: a Hermite
+    /// whose tangent at a sample is the slope of the parabola through it and its neighbours, so the nearer neighbour
+    /// counts more, as it should across a gap between messages. It's exact on a steady motion, and on evenly spaced
+    /// samples it is a Catmull-Rom. Needs a sample
+    fn at(&self, t: f64) -> nalgebra::Vector3<f64> {
+        let (times, values) = (&self.times, &self.values);
+        let n = times.len();
+        if n == 1 { return values[0]; }
+        let slope = |k: usize| {
+            if k == 0 { return (values[1] - values[0]) / (times[1] - times[0]); }
+            if k == n - 1 { return (values[k] - values[k - 1]) / (times[k] - times[k - 1]); }
+            let (h1, h2) = (times[k] - times[k - 1], times[k + 1] - times[k]);
+            ((values[k] - values[k - 1]) * (h2 / h1) + (values[k + 1] - values[k]) * (h1 / h2)) / (h1 + h2)
+        };
+        let k = times.partition_point(|x| *x <= t).saturating_sub(1).min(n - 2);
+        let h = times[k + 1] - times[k];
+        let u = ((t - times[k]) / h).clamp(0.0, 1.0);
+        let (u2, u3) = (u * u, u * u * u);
+        values[k] * (2.0 * u3 - 3.0 * u2 + 1.0) + slope(k) * (h * (u3 - 2.0 * u2 + u)) + values[k + 1] * (3.0 * u2 - 2.0 * u3) + slope(k + 1) * (h * (u3 - u2))
+    }
+
+    /// A frame's spline, keyed by sensor row: an instant's point is at the row `row_at` it, the row whose exposure's
+    /// middle it is. `first_us` and `last_us` are the instants the frame's first- and last-read rows read the stabilizer
+    /// at. The spline's Catmull-Rom takes its points as evenly spaced, and samples at their own times are uneven wherever
+    /// the messages leave a gap or their frames' starts wander, so its points are the cubic through them (`at`) at evenly
+    /// spaced instants: over the frame's rows, about two to each interval the samples around the frame leave (their
+    /// median spacing) and at most `MAX_INTERVALS`, and two more past either end so every row reads between inner points.
+    /// A single sample holds its position over the frame; none, no shift
+    fn spline(&self, first_us: f64, last_us: f64, row_at: impl Fn(f64) -> f64) -> splines::CatmullRom<nalgebra::Vector3<f64>> {
+        let mut spline = splines::CatmullRom::new();
+        if self.times.is_empty() { return spline; }
+        let times = &self.times;
+        let near = times.partition_point(|t| *t < first_us).saturating_sub(2)..(times.partition_point(|t| *t <= last_us) + 2).min(times.len());
+        let mut spacing: Vec<f64> = times[near].windows(2).map(|w| w[1] - w[0]).collect();
+        spacing.sort_by(f64::total_cmp);
+        let span = (last_us - first_us).max(1.0);
+        let usual = spacing.get(spacing.len() / 2).copied().unwrap_or(span);
+        let intervals = (span / usual * 2.0).ceil().clamp(2.0, Self::MAX_INTERVALS as f64) as i64;
+        let step = span / intervals as f64;
+        let mut points: Vec<(f64, nalgebra::Vector3<f64>)> = (-2..=intervals + 2).map(|k| {
+            let t = first_us + k as f64 * step;
+            (row_at(t), self.at(t))
+        }).collect();
+        points.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (row, value) in points { spline.add_point(row, value); }
+        spline
+    }
+}
+
+/// A run of a picture-timed source's collected entries (`ISTemp::picture_timed`) whose frames' starts follow each other
+/// on one clock, within a part: a clock that steps back, the next recording's, or jumps ahead by more than
+/// `PICTURE_RUN_GAP_US` starts another. Its frames take their samples from all of the run's, wherever the messages carry
+/// them
+struct PictureRun {
+    /// The collected entries, of `ISTemp::frames`
+    entries: std::ops::Range<usize>,
+    /// The time from a frame's start to the next frame's, the run's average, or the video's frame interval
+    frame_step_us: f64,
+    ibis: PictureTimeline,
+    ois: PictureTimeline,
+}
+const PICTURE_RUN_GAP_US: f64 = 10_000_000.0;
+
+/// The runs of a part's collected entries `entries`, whose samples are `ibis` and `ois` (numbered from its first entry)
+fn picture_runs(is_temp: &ISTemp, entries: std::ops::Range<usize>, ibis: &ISSamples, ois: &ISSamples) -> Vec<PictureRun> {
+    let starts = &is_temp.per_frame_start;
+    let mut runs = Vec::new();
+    let mut from = entries.start;
+    for e in entries.start + 1..=entries.end {
+        let ends = e == entries.end || starts.get(e).zip(starts.get(e - 1)).is_none_or(|(now, before)| *now < *before || *now - *before > PICTURE_RUN_GAP_US);
+        if !ends { continue; }
+        let (first, last) = (from, e - 1);
+        let frame_step_us = if last > first && is_temp.frames[last] > is_temp.frames[first] {
+            (starts[last] - starts[first]) / (is_temp.frames[last] - is_temp.frames[first]) as f64
+        } else {
+            is_temp.frame_interval as f64
+        };
+        let local = (from - entries.start)..(e - entries.start);
+        runs.push(PictureRun { entries: from..e, frame_step_us, ibis: ibis.timeline(local.clone()), ois: ois.timeline(local) });
+        from = e;
+    }
+    runs
+}
+
 #[derive(Default)]
 pub struct ISTemp {
     /// The video frame of every collected entry, increasing; the per-frame vectors below are by entry
@@ -538,36 +672,23 @@ pub struct ISTemp {
     pub sensor_size: (u32, u32),
     pub per_frame_exposure: Vec<f64>,
     pub per_frame_crop: Vec<(f32, f32, f32, f32)>,
+    /// Per entry, the frame's own readout time in µs, for a picture-timed source (`picture_timed`); `None` otherwise or
+    /// when the frame states none
+    pub per_frame_readout: Vec<Option<f64>>,
+    /// Per entry, the readout of the frame's first-read row on the camera clock in µs, for a picture-timed source
+    pub per_frame_start: Vec<f64>,
     pub ibis: ISSamples,
     pub ois: ISSamples,
+    /// The stabilizer samples are timed as the Gyroflow protobuf times them: on the camera clock, as are the readouts of
+    /// each frame's first- and last-read rows of the picture (`ISSamples::time_us`, `per_frame_start`). Sony's count from
+    /// a reference within their frame, and its readout spans the sensor's height. Set before collecting
+    pub picture_timed: bool,
 }
 
-/// Collects the stabilizer data of the video frame `frame`, whose metadata `tag_map` is
-pub fn stab_collect(is: &mut ISTemp, tag_map: &GroupedTagMap, frame: usize, frame_rate: f64) -> Option<()> {
-    let imager = tag_map.get(&GroupId::Imager)?;
-    let ibis   = tag_map.get(&GroupId::IBIS);
-    let ois    = tag_map.get(&GroupId::LensOSS);
-    let gyro   = tag_map.get(&GroupId::Gyroscope)?;
-
-    let original_sample_rate = *(gyro.get_t(TagId::Frequency) as Option<&i32>)? as f64;
-
-    let first_frame_ts = (imager.get_t(TagId::FirstFrameTimestamp) as Option<&f64>)?;
-    let exposure_time  = (imager.get_t(TagId::ExposureTime)        as Option<&f64>)?;
-
-    let sensor_size = (imager.get_t(TagId::SensorSizePixels)  as Option<&(u32, u32)>)?;
-    let pixel_pitch = (imager.get_t(TagId::PixelPitch)        as Option<&(u32, u32)>)?;
-    let crop_origin = (imager.get_t(TagId::CaptureAreaOrigin) as Option<&(f32, f32)>)?;
-    let crop_size   = (imager.get_t(TagId::CaptureAreaSize)   as Option<&(f32, f32)>)?;
-    // In frame order, one entry per frame: a sample numbered like an earlier one adds nothing
-    if is.frames.last().is_some_and(|last| frame <= *last) { return None; }
-    let missing = u32::try_from(frame - is.frames.len()).ok()?; // the frames increase from 0, so each one is at least its entry
-
-    // Nothing below may fail: the per-frame vectors (frames, start indices, exposure, crop, timestamp) must stay the same length
-    // The sensor and the lens stabilizers are sampled independently, keep separate timing for each of them
-    is.frames.push(frame);
-    is.ibis.per_frame_start_idx.push(is.ibis.t.len());
-    is.ois.per_frame_start_idx.push(is.ois.t.len());
-
+/// The stabilizer samples of a frame's metadata, onto `is`: Sony's tables, their times within the frame. A picture-timed
+/// source's times count from the frame's first row's readout, `frame_start_us` on the camera clock
+fn push_stabilizer_samples(is: &mut ISTemp, ibis: Option<&TagMap>, ois: Option<&TagMap>, missing: u32, frame_start_us: f64) {
+    let picture_timed = is.picture_timed;
     if let Some(shift) = ibis.and_then(|x| x.get_t(TagId::Data) as Option<&Vec<TimeVector3<i32>>>) {
         // Rotation samples come in a second table; a missing or short one only loses the roll, not the frame
         let angle = ibis.and_then(|x| x.get_t(TagId::Data2) as Option<&Vec<TimeVector3<i32>>>);
@@ -580,6 +701,7 @@ pub fn stab_collect(is: &mut ISTemp, tag_map: &GroupedTagMap, frame: usize, fram
             is.ibis.y.push(s.y);
             is.ibis.a.push(angle.and_then(|a| a.get(i)).map(|a| a.z).unwrap_or(0));
             is.ibis.missing_frames.push(missing);
+            if picture_timed { is.ibis.time_us.push(frame_start_us + s.t as f64); }
         }
     }
     if let Some(ois) = ois {
@@ -593,18 +715,66 @@ pub fn stab_collect(is: &mut ISTemp, tag_map: &GroupedTagMap, frame: usize, fram
                     is.ois.y.push(s.y);
                     is.ois.a.push(0);
                     is.ois.missing_frames.push(missing);
+                    if picture_timed { is.ois.time_us.push(frame_start_us + s.t as f64); }
                 }
             }
         }
     }
+}
+
+/// Collects the stabilizer data of the video frame `frame`, whose metadata `tag_map` is; `frame_time_ms` is the time of
+/// that metadata in the video, which a picture-timed source's first frame timestamp counts from
+pub fn stab_collect(is: &mut ISTemp, tag_map: &GroupedTagMap, frame: usize, frame_rate: f64, frame_time_ms: f64) -> Option<()> {
+    let imager = tag_map.get(&GroupId::Imager)?;
+    let ibis   = tag_map.get(&GroupId::IBIS);
+    let ois    = tag_map.get(&GroupId::LensOSS);
+
+    // The IMU's rate is Sony's packet timing; a picture-timed source's splines don't use it
+    let original_sample_rate = tag_map.get(&GroupId::Gyroscope).and_then(|g| g.get_t(TagId::Frequency) as Option<&i32>).map(|f| *f as f64);
+    if original_sample_rate.is_none() && !is.picture_timed { return None; }
+
+    let first_frame_ts = (imager.get_t(TagId::FirstFrameTimestamp) as Option<&f64>)?;
+    let exposure_time  = (imager.get_t(TagId::ExposureTime)        as Option<&f64>)?;
+
+    // Sony's rows are the sensor's; a picture-timed source's are the picture's, timed by its capture area
+    let sensor_size = (imager.get_t(TagId::SensorSizePixels)  as Option<&(u32, u32)>).copied();
+    if sensor_size.is_none() && !is.picture_timed { return None; }
+    let pixel_pitch = (imager.get_t(TagId::PixelPitch)        as Option<&(u32, u32)>)?;
+    let crop_origin = (imager.get_t(TagId::CaptureAreaOrigin) as Option<&(f32, f32)>)?;
+    let crop_size   = (imager.get_t(TagId::CaptureAreaSize)   as Option<&(f32, f32)>)?;
+
+    // A picture-timed source's frame: its first-read row's readout on the camera clock, which its sample times count
+    // from (its first frame timestamp is that readout against the metadata's time in the video), and its readout time
+    let frame_start_us = (frame_time_ms + first_frame_ts) * 1000.0;
+    let readout_us = is.picture_timed.then(|| (imager.get_t(TagId::FrameReadoutTime) as Option<&f64>).map(|ms| ms * 1000.0)).flatten().filter(|us| us.is_finite() && *us > 0.0);
+
+    // In frame order, one entry per frame: a sample numbered like an earlier one adds nothing. A picture-timed source's
+    // samples are on the camera clock, though, wherever they come: they join the entry before
+    if let Some(&last) = is.frames.last() && frame <= last {
+        if is.picture_timed {
+            let missing = is.ibis.missing_frames.last().or(is.ois.missing_frames.last()).copied().unwrap_or(0);
+            push_stabilizer_samples(is, ibis, ois, missing, frame_start_us);
+        }
+        return None;
+    }
+    let missing = u32::try_from(frame - is.frames.len()).ok()?; // the frames increase from 0, so each one is at least its entry
+
+    // Nothing below may fail: the per-frame vectors (frames, start indices, exposure, crop, timestamp, readout, start) must stay the same length
+    // The sensor and the lens stabilizers are sampled independently, keep separate timing for each of them
+    is.frames.push(frame);
+    is.ibis.per_frame_start_idx.push(is.ibis.t.len());
+    is.ois.per_frame_start_idx.push(is.ois.t.len());
+    push_stabilizer_samples(is, ibis, ois, missing, frame_start_us);
 
     is.frame_interval = (1000000.0 / frame_rate) as i32;
     is.per_frame_exposure.push(exposure_time * 1000.0);
     is.per_frame_crop.push((crop_origin.0, crop_origin.1, crop_size.0, crop_size.1));
-    is.original_sample_rate = original_sample_rate;
+    if let Some(rate) = original_sample_rate { is.original_sample_rate = rate; }
     is.first_frame_ts.push(first_frame_ts * 1000.0);
+    is.per_frame_readout.push(readout_us);
+    is.per_frame_start.push(frame_start_us);
     is.pixel_pitch = *pixel_pitch;
-    is.sensor_size = *sensor_size;
+    if let Some(size) = sensor_size { is.sensor_size = size; }
 
     Some(())
 }
@@ -629,13 +799,19 @@ pub fn stab_calc_splines(md: &FileMetadata, is_temp: &ISTemp, segments: &[StabSe
     let (first, last) = (*is_temp.frames.first()?, *is_temp.frames.last()?);
 
     let readout_time = (md.frame_readout_time.unwrap_or_default() * 1000.0).max(1.0);
+    // A picture-timed source's rows are the picture's, in the order they're read out (`picture_frame` below)
+    let bottom_up = matches!(md.frame_readout_direction, ReadoutDirection::BottomToTop);
+    if is_temp.picture_timed && md.frame_readout_direction.is_horizontal() {
+        log::warn!("Stabilizer data of a picture read out column by column: its rows are timed as if read from the top");
+    }
     let describe = |frames: &std::ops::Range<usize>| if frames.end == usize::MAX { format!("from {} on", frames.start) } else { format!("{}..{}", frames.start, frames.end) };
 
     // Each part's collected entries and their samples, alone. A clip of one piece is one part of all of them, its own.
     // Its splines are spaced by its template's lists, one per stabilizer; an empty list (the source's first samples had
     // none of that stabilizer, `sony_ibis_template`) leaves the part's own first samples to space them, as a clip
     // without a template: those are all there is of the source's timing
-    struct Part<'a> { frames: std::ops::Range<usize>, entries: std::ops::Range<usize>, ibis: Cow<'a, ISSamples>, ois: Cow<'a, ISSamples>, spacing: [Option<&'a [i32]>; 2] }
+    // A picture-timed source's part has its runs instead (`PictureRun`)
+    struct Part<'a> { frames: std::ops::Range<usize>, entries: std::ops::Range<usize>, ibis: Cow<'a, ISSamples>, ois: Cow<'a, ISSamples>, spacing: [Option<&'a [i32]>; 2], runs: Vec<PictureRun> }
     let parts: Vec<Part> = segments.iter().map(|seg| {
         let entries = is_temp.frames.partition_point(|f| *f < seg.frames.start)..is_temp.frames.partition_point(|f| *f < seg.frames.end);
         // A part of all of them (a clip of one piece) has the samples as they are
@@ -655,7 +831,8 @@ pub fn stab_calc_splines(md: &FileMetadata, is_temp: &ISTemp, segments: &[StabSe
         if entries.is_empty() {
             log::warn!("Sony stabilizer data: the frames {} (a segment of the video) have none, so no in-camera stabilizer shift", describe(&seg.frames));
         }
-        Part { frames: seg.frames.clone(), entries, ibis, ois, spacing }
+        let runs = if is_temp.picture_timed { picture_runs(is_temp, entries.clone(), &ibis, &ois) } else { Vec::new() };
+        Part { frames: seg.frames.clone(), entries, ibis, ois, spacing, runs }
     }).collect();
 
     // A frame of a part without collected entries: no shift, and the capture area the shift is scaled by
@@ -672,8 +849,40 @@ pub fn stab_calc_splines(md: &FileMetadata, is_temp: &ISTemp, segments: &[StabSe
         })
     };
 
+    // A frame of a picture-timed source (`ISTemp::picture_timed`), of the run `run` of its part, whose collected entry
+    // at or before it is `entry` (the run's first for a frame before it). Its first-read row is read out at its start on
+    // the camera clock, each row of the picture `readout / crop_h` µs of a sensor row later, and the stabilizer is read
+    // at a row's exposure's middle. Its splines are keyed by the sensor row `FrameTransform` looks a picture row up at,
+    // from the run's samples by their own times (`PictureTimeline::spline`)
+    let picture_frame = |run: &PictureRun, entry: usize, frame: usize, crop_area: (f32, f32, f32, f32)| -> Option<CameraStabData> {
+        // A frame the metadata misses starts between the collected frames around it, or by the run's frame step before
+        // or after them
+        let collected = is_temp.frames[entry];
+        let mut start = *is_temp.per_frame_start.get(entry)?;
+        if frame > collected && entry + 1 < run.entries.end {
+            let span = (is_temp.frames[entry + 1] - collected) as f64;
+            start += (is_temp.per_frame_start.get(entry + 1)? - start) * (frame - collected) as f64 / span;
+        } else {
+            start += (frame as f64 - collected as f64) * run.frame_step_us;
+        }
+        let readout = is_temp.per_frame_readout.get(entry).copied().flatten().unwrap_or(readout_time).max(1.0);
+        let first_us = start - is_temp.per_frame_exposure.get(entry)? / 2.0;
+        let (crop_y, crop_h) = (crop_area.1 as f64, crop_area.3 as f64);
+        let rows_per_us = crop_h.max(1.0) / readout;
+        let row_at = |t: f64| if bottom_up { crop_y + crop_h - (t - first_us) * rows_per_us } else { crop_y + (t - first_us) * rows_per_us };
+        Some(CameraStabData {
+            offset: 0.0,
+            ois_offset: Some(0.0),
+            sensor_size: is_temp.sensor_size,
+            crop_area,
+            pixel_pitch: is_temp.pixel_pitch,
+            ibis_spline: run.ibis.spline(first_us, first_us + readout, row_at),
+            ois_spline: run.ois.spline(first_us, first_us + readout, row_at),
+        })
+    };
+
     let frame_data = |frame: usize| -> Option<CameraStabData> {
-        let Part { entries, ibis, ois, spacing, .. } = parts.iter().find(|p| p.frames.contains(&frame))?;
+        let Part { entries, ibis, ois, spacing, runs, .. } = parts.iter().find(|p| p.frames.contains(&frame))?;
         if entries.is_empty() { return without_samples(entries); }
         // The collected frame at or before this one in its part, or its part's first. A frame the metadata misses has
         // that one's capture area, and its own readout, whole frame intervals later: the samples past the gap are on the
@@ -682,9 +891,12 @@ pub fn stab_calc_splines(md: &FileMetadata, is_temp: &ISTemp, segments: &[StabSe
         let entry = is_temp.frames.partition_point(|f| *f <= frame).checked_sub(1).filter(|e| *e >= entries.start).unwrap_or(entries.start);
         if entry >= entries.end { return None; }
         let crop_area = *is_temp.per_frame_crop.get(entry)?; // (x, y, w, h)
+        if is_temp.picture_timed {
+            return picture_frame(runs.iter().find(|r| r.entries.contains(&entry))?, entry, frame, crop_area);
+        }
+        let later = frame.saturating_sub(is_temp.frames[entry]);
         let top = |entry: usize| Some(is_temp.first_frame_ts.get(entry)? - is_temp.per_frame_exposure.get(entry)? / 2.0);
         let mut top_offset = top(entry)?;
-        let later = frame.saturating_sub(is_temp.frames[entry]);
         if later > 0 {
             // Its readout start within the frame is between the collected frames' around it, like its time offset
             // (`PerFrame::interpolate`); past the last one of its part, its part's last one's

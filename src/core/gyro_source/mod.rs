@@ -840,7 +840,8 @@ impl GyroSource {
 
         let sample_rate = Self::get_sample_rate(&md);
         let mut original_sample_rate = sample_rate;
-        let mut is_temp = sony::ISTemp::default();
+        // The Gyroflow protobuf times its stabilizer samples and its frames' rows on the camera clock
+        let mut is_temp = sony::ISTemp { picture_timed: is_gyroflow_proto, ..Default::default() };
         let mut mesh_cache = BTreeMap::new(); // mesh key -> table index, so the frames with the same mesh share one
         let is_red = input.camera_type() == "RED" || input.camera_type() == "RED RAW";
         let legacy_red_offset = options.project_version > 0 && options.project_version < 4;
@@ -901,7 +902,7 @@ impl GyroSource {
                     }
                     sony::init_lens_profile(&mut md, &input, tag_map, size, info);
                     if let Some(frame) = frame {
-                        sony::stab_collect(&mut is_temp, tag_map, frame, fps);
+                        sony::stab_collect(&mut is_temp, tag_map, frame, fps, info.timestamp_ms);
                         // The correction is looked up by frame (`MeshCorrections::frame`): a frame the camera wrote no
                         // correction for has an empty one, a frame without the data is filled in below
                         if let Some(mesh_frame) = sony::get_mesh_correction(tag_map, size, &mut md.mesh_correction, &mut mesh_cache) {
@@ -1010,8 +1011,9 @@ impl GyroSource {
                     None => vec![sony::StabSegment { frames: 0..usize::MAX, template: None }],
                 };
                 md.camera_stab_data = sony::stab_calc_splines(&md, &is_temp, &stab_segments, sample_rate, fps, size).unwrap_or_default();
-                if !sony_packet_timed {
-                    // Uniform gyro timeline: rescale the metadata readout to the measured sample rate, like the per-frame offsets
+                if !sony_packet_timed && !is_gyroflow_proto {
+                    // Uniform gyro timeline: rescale the metadata readout to the measured sample rate, like the per-frame
+                    // offsets. The protobuf's readout is on its camera clock already, and it may come without motion data
                     if let Some(frt) = md.frame_readout_time {
                         md.frame_readout_time = Some(frt / original_sample_rate * sample_rate);
                     }
