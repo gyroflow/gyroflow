@@ -275,6 +275,7 @@ jobs:
             ./Gyroflow-windows-arm/Gyroflow-windows-arm64.zip
             ./Gyroflow-macos/Gyroflow-mac-universal.dmg
             ./Gyroflow-linux/Gyroflow-linux64.AppImage
+            ./Gyroflow-linux/Gyroflow-linux64.AppImage.zsync
             ./Gyroflow-linux/Gyroflow-linux64.tar.gz
             ./Gyroflow-android/Gyroflow.apk
   winget_release:

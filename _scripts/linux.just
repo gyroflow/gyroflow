@@ -414,10 +414,16 @@ deploy *param:
     mv squashfs-root Gyroflow.AppDir
     # appimage-builder links .DirIcon to the SVG, appimagetool requires a PNG and relinks it to gyroflow.png
     cp -f $PROJECT_DIR/_deployment/linux/gyroflow.png Gyroflow.AppDir/
-    ARCH={{Arch}} appimagetool ./Gyroflow.AppDir
+    # Update metadata for AppImage managers. The version, name and arch are already there, from appimage-builder
+    desktop-file-edit --set-key=X-AppImage-Homepage  --set-value=https://github.com/gyroflow/gyroflow \
+                      --set-key=X-AppImage-UpdateURL --set-value=https://github.com/gyroflow/gyroflow \
+                      Gyroflow.AppDir/xyz.gyroflow.desktop
+    # With update information, appimagetool also writes the .zsync file, which holds the AppImage's name: don't rename them.
+    # It only skips that file if zsyncmake is missing, so check that it's there
+    rm -f Gyroflow-{{PackageSuffix}}.AppImage Gyroflow-{{PackageSuffix}}.AppImage.zsync
+    ARCH={{Arch}} appimagetool -u "gh-releases-zsync|gyroflow|gyroflow|latest|Gyroflow-{{PackageSuffix}}.AppImage.zsync" ./Gyroflow.AppDir Gyroflow-{{PackageSuffix}}.AppImage
+    test -f Gyroflow-{{PackageSuffix}}.AppImage.zsync
     rm -rf Gyroflow.AppDir
-
-    mv Gyroflow-{{ArchName}}.AppImage Gyroflow-{{PackageSuffix}}.AppImage
     # ---- Build AppImage ----
 
     rm -rf $APP_DIR
