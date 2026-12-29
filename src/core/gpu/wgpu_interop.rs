@@ -60,7 +60,15 @@ pub fn init_texture(device: &wgpu::Device, backend: wgpu::Backend, buf: &BufferD
     };
 
     match buf.data {
-        BufferSource::Cpu { .. } => {
+        BufferSource::WgpuTexture { texture, .. } if !buf.texture_copy => {
+            assert_eq!(texture.size(), desc.size);
+            TextureHolder {
+                wgpu_texture: Some(texture.clone()),
+                wgpu_buffer: None,
+                native_texture: None
+            }
+        },
+        BufferSource::Cpu { .. } | BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => {
             TextureHolder {
                 wgpu_texture: Some(device.create_texture(&desc)),
                 wgpu_buffer: None,
@@ -365,6 +373,16 @@ pub fn handle_input_texture(device: &wgpu::Device, buf: &BufferDescription, queu
                 }
             }
         },
+        BufferSource::WgpuTexture { texture, .. } if buf.texture_copy => {
+            encoder.copy_texture_to_texture(texture.as_image_copy(), in_texture.wgpu_texture.as_ref().unwrap().as_image_copy(), size);
+        },
+        BufferSource::WgpuBuffer { buffer, .. } => {
+            encoder.copy_buffer_to_texture(
+                TexelCopyBufferInfo { buffer, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(buf.size.2 as u32), rows_per_image: None } },
+                in_texture.wgpu_texture.as_ref().unwrap().as_image_copy(),
+                size
+            );
+        },
         _ => { }
     }
 
@@ -446,6 +464,16 @@ pub fn handle_output_texture(device: &wgpu::Device, buf: &BufferDescription, _qu
                 }
             }
         }
+        BufferSource::WgpuTexture { texture, .. } if buf.texture_copy => {
+            encoder.copy_texture_to_texture(out_texture.wgpu_texture.as_ref().unwrap().as_image_copy(), texture.as_image_copy(), size);
+        },
+        BufferSource::WgpuBuffer { buffer, .. } => {
+            encoder.copy_texture_to_buffer(
+                out_texture.wgpu_texture.as_ref().unwrap().as_image_copy(),
+                TexelCopyBufferInfo { buffer, layout: TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(buf.size.2 as u32), rows_per_image: None } },
+                size
+            );
+        },
         _ => { }
     }
 

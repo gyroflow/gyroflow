@@ -472,5 +472,6 @@ pub fn is_buffer_supported(buffers: &Buffers) -> bool {
         BufferSource::CUDABuffer{ .. } => false,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { .. } | BufferSource::MetalBuffer { .. } => false,
+        BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => false,
     }
 }

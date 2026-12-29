@@ -13,7 +13,7 @@ pub mod wgpu_interop;
 pub mod cuda_exclusion;
 
 pub mod drawing;
-use std::hash::Hasher;
+use std::hash::{ Hash, Hasher };
 
 #[derive(Debug, Default)]
 pub struct BufferDescription<'a> {
@@ -68,6 +68,21 @@ pub enum BufferSource<'a> {
     #[cfg(any(target_os = "windows", target_os = "linux"))]
     CUDABuffer {
         buffer: *mut std::ffi::c_void // Cudeviceptr
+    },
+    /// A texture of the caller's own wgpu device, which the rendering then runs on. Used directly (`TEXTURE_BINDING` as the
+    /// input, `RENDER_ATTACHMENT` as the output, and exactly of the `size`), or with `texture_copy` copied (`COPY_SRC`,
+    /// `COPY_DST`)
+    WgpuTexture {
+        texture: &'a ::wgpu::Texture,
+        device: &'a ::wgpu::Device,
+        queue: &'a ::wgpu::Queue,
+    },
+    /// A buffer of the caller's own wgpu device, always copied (`COPY_SRC` as the input, `COPY_DST` as the output). Its
+    /// stride must be a multiple of `wgpu::COPY_BYTES_PER_ROW_ALIGNMENT`
+    WgpuBuffer {
+        buffer: &'a ::wgpu::Buffer,
+        device: &'a ::wgpu::Device,
+        queue: &'a ::wgpu::Queue,
     },
 }
 impl<'a> BufferDescription<'a> {
@@ -136,6 +151,15 @@ impl<'a> BufferDescription<'a> {
                     hasher.write_u64(*buffer as u64);
                 }
                 hasher.write_u64(*command_queue as u64);
+            },
+            BufferSource::WgpuTexture { texture, device, .. } => {
+                if !self.texture_copy {
+                    texture.hash(&mut hasher);
+                }
+                device.hash(&mut hasher);
+            },
+            BufferSource::WgpuBuffer { device, .. } => {
+                device.hash(&mut hasher);
             },
         }
         hasher.finalize()

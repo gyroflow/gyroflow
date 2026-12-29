@@ -39,6 +39,7 @@ use smoothing::Smoothing;
 use stabilization::{ Stabilization, KernelParamsFlags, ComputeParams };
 use camera_identifier::CameraIdentifier;
 pub use stabilization::PixelType;
+pub use wgpu;
 pub use wgpu::TextureFormat as WgpuTextureFormat;
 use gpu::Buffers;
 use gpu::drawing::*;

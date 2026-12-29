@@ -237,21 +237,13 @@ impl WgpuWrapper {
         Some((name, list_name))
     }
 
-    pub fn new(params: &KernelParams, wgpu_format: (wgpu::TextureFormat, &str, bool), distortion_model: DistortionModel, digital_lens: Option<DistortionModel>, buffers: &Buffers, mut drawing_len: usize) -> Result<Self, WgpuError> {
-        let max_matrix_count = 16 * if (params.flags & 16) == 16 { params.width } else { params.height } as usize;
-
-        if params.height < 4 || params.output_height < 4 || buffers.input.size.0 < 16 || buffers.input.size.2 < 16 || buffers.output.size.0 < 16 || buffers.output.size.2 < 16 || params.width > 16384 || params.output_width > 16384 {
-            return Err(WgpuError::ParamCheck);
+    /// The device to render on: the caller's own when the buffers are wgpu's, else a new one. None without an adapter
+    fn device_for(buffers: &Buffers) -> Result<Option<(wgpu::Device, wgpu::Queue)>, WgpuError> {
+        for data in [&buffers.input.data, &buffers.output.data] {
+            if let BufferSource::WgpuTexture { device, queue, .. } | BufferSource::WgpuBuffer { device, queue, .. } = data {
+                return Ok(Some(((*device).clone(), (*queue).clone())));
+            }
         }
-
-        let output_height = buffers.output.size.1 as i32;
-        let output_stride = buffers.output.size.2 as i32;
-
-        let in_size = (buffers.input.size.2 * buffers.input.size.1) as wgpu::BufferAddress;
-        let out_size = (buffers.output.size.2 * buffers.output.size.1) as wgpu::BufferAddress;
-        let params_size = (max_matrix_count * std::mem::size_of::<f32>()) as wgpu::BufferAddress;
-
-        let drawing_enabled = (params.flags & 8) == 8;
 
         let adapter_initialized = ADAPTERS.read().get(ADAPTER.load(SeqCst)).is_some();
         if !adapter_initialized { Self::initialize_context(); }
@@ -358,6 +350,29 @@ impl WgpuWrapper {
                 log::error!("Uncaptured device error: {e:?}");
             }));
 
+            Ok(Some((device, queue)))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn new(params: &KernelParams, wgpu_format: (wgpu::TextureFormat, &str, bool), distortion_model: DistortionModel, digital_lens: Option<DistortionModel>, buffers: &Buffers, mut drawing_len: usize) -> Result<Self, WgpuError> {
+        let max_matrix_count = 16 * if (params.flags & 16) == 16 { params.width } else { params.height } as usize;
+
+        if params.height < 4 || params.output_height < 4 || buffers.input.size.0 < 16 || buffers.input.size.2 < 16 || buffers.output.size.0 < 16 || buffers.output.size.2 < 16 || params.width > 16384 || params.output_width > 16384 {
+            return Err(WgpuError::ParamCheck);
+        }
+
+        let output_height = buffers.output.size.1 as i32;
+        let output_stride = buffers.output.size.2 as i32;
+
+        let in_size = (buffers.input.size.2 * buffers.input.size.1) as wgpu::BufferAddress;
+        let out_size = (buffers.output.size.2 * buffers.output.size.1) as wgpu::BufferAddress;
+        let params_size = (max_matrix_count * std::mem::size_of::<f32>()) as wgpu::BufferAddress;
+
+        let drawing_enabled = (params.flags & 8) == 8;
+
+        if let Some((device, queue)) = Self::device_for(buffers)? {
             let mut kernel = include_str!("wgpu_undistort.wgsl").to_string();
             //let mut kernel = std::fs::read_to_string("D:/programowanie/projekty/Rust/gyroflow/src/core/gpu/wgpu_undistort.wgsl").unwrap();
 
@@ -379,7 +394,7 @@ impl WgpuWrapper {
                 drawing_len = 16;
             }
 
-            let backend = adapter.get_info().backend;
+            let backend = device.adapter_info().backend;
             let in_texture = init_texture(&device, backend, &buffers.input, wgpu_format.0, true);
             let out_texture = init_texture(&device, backend, &buffers.output, wgpu_format.0, false);
 
@@ -680,6 +695,7 @@ pub fn is_buffer_supported(buffers: &Buffers) -> bool {
         BufferSource::CUDABuffer{ .. } => true,
         #[cfg(any(target_os = "macos", target_os = "ios"))]
         BufferSource::Metal { .. } | BufferSource::MetalBuffer { .. } => true,
+        BufferSource::WgpuTexture { .. } | BufferSource::WgpuBuffer { .. } => true,
     }
 }
 
