@@ -312,6 +312,8 @@ pub fn render<F, F2, F3>(stab: Arc<StabilizationManager>, progress: F, input_fil
                 if proc.video_codec.as_deref() == Some("prores_ks") {
                     proc.video.encoder_params.pixel_format = Some(pix_fmts[profile]);
                 }
+            } else if !render_options.codec_options.is_empty() {
+                ::log::warn!("Unknown ProRes profile {:?}, using the encoder's default. Expected one of {profiles:?}", render_options.codec_options);
             }
             proc.video.clone_frames = proc.video_codec.as_deref() == Some("prores_ks");
         }
@@ -321,6 +323,8 @@ pub fn render<F, F2, F3>(stab: Arc<StabilizationManager>, progress: F, input_fil
             if let Some(profile) = profiles.iter().position(|&x| x == render_options.codec_options) {
                 proc.video.encoder_params.options.set("profile", &format!("{}", profile));
                 proc.video.encoder_params.pixel_format = Some(pix_fmts[profile]);
+            } else if !render_options.codec_options.is_empty() {
+                ::log::warn!("Unknown DNxHD profile {:?}, using the encoder's default. Expected one of {profiles:?}", render_options.codec_options);
             }
             proc.video.clone_frames = true;
         }

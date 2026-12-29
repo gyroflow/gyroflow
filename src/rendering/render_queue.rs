@@ -123,10 +123,19 @@ impl RenderOptions {
         metadata.set("comment", format!("Original filename: {}\n{}", self.input_filename, self.metadata.comment).trim());
         metadata
     }
+    /// The ProRes profiles are named as in Export.qml. Their full names (eg. "ProRes 422 HQ") are accepted too, the CLI help used to list them
+    fn normalize_codec_options(v: &str) -> &str {
+        let Some(profile) = v.strip_prefix("ProRes ") else { return v; };
+        match profile {
+            "422"     => "Standard",
+            "4444 XQ" => "4444XQ",
+            _ => profile.strip_prefix("422 ").unwrap_or(profile)
+        }
+    }
     pub fn update_from_json(&mut self, obj: &serde_json::Value) {
         if let serde_json::Value::Object(obj) = obj {
             if let Some(v) = obj.get("codec")          .and_then(|x| x.as_str())  { self.codec = v.to_string(); }
-            if let Some(v) = obj.get("codec_options")  .and_then(|x| x.as_str())  { self.codec_options = v.to_string(); }
+            if let Some(v) = obj.get("codec_options")  .and_then(|x| x.as_str())  { self.codec_options = Self::normalize_codec_options(v).to_string(); }
             if let Some(v) = obj.get("output_width")   .and_then(|x| x.as_u64())  { self.output_width = v as usize; }
             if let Some(v) = obj.get("output_height")  .and_then(|x| x.as_u64())  { self.output_height = v as usize; }
             if let Some(v) = obj.get("bitrate")        .and_then(|x| x.as_f64())  { self.bitrate = v; }
@@ -1913,6 +1922,40 @@ impl RenderQueue {
         }
         if sync_settings.is_object() && !sync_settings.as_object().unwrap().is_empty() {
             stab.lens.write().sync_settings = Some(sync_settings);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn codec_options(v: &str) -> String {
+        // As the queue does it
+        let out = serde_json::json!({ "codec": "ProRes", "codec_options": v });
+        let mut options: RenderOptions = serde_json::from_value(out.clone()).unwrap();
+        options.update_from_json(&out);
+        options.codec_options
+    }
+
+    #[test]
+    fn full_prores_names_select_the_profile() {
+        for (full, short) in [
+            ("ProRes 422 Proxy", "Proxy"),
+            ("ProRes 422 LT",    "LT"),
+            ("ProRes 422",       "Standard"),
+            ("ProRes 422 HQ",    "HQ"),
+            ("ProRes 4444",      "4444"),
+            ("ProRes 4444 XQ",   "4444XQ"),
+        ] {
+            assert_eq!(codec_options(full), short);
+        }
+    }
+
+    #[test]
+    fn other_codec_options_are_unchanged() {
+        for x in ["", "Proxy", "LT", "Standard", "HQ", "4444", "4444XQ", "DNxHR HQ", "DNxHR 444", "8-bit", "16-bit", "unknown"] {
+            assert_eq!(codec_options(x), x);
         }
     }
 }
