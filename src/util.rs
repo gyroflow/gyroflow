@@ -189,8 +189,20 @@ pub fn dispatch_url_event(url: QUrl) {
         qGuiApp->sendEvent(qGuiApp, &evt);
     });
 }
+/// The percent-encoded URL, as the functions in `gyroflow_core::filesystem` expect it.
+///
+/// A URL without a scheme is a path or a file name (one typed in Qt's own file dialog, or suggested to it), and percent-encoding
+/// it would name another file, because the core takes a string without a scheme literally. A `?` or a `#` in it was parsed as
+/// the start of the query or the fragment, so they are parts of the path here
 pub fn qurl_to_encoded(url: QUrl) -> String {
     cpp!(unsafe [url as "QUrl"] -> QString as "QString" {
+        if (url.scheme().isEmpty() && url.authority().isEmpty()) {
+            QString path = url.path(QUrl::FullyDecoded);
+            if (url.hasQuery())    path += QLatin1Char('?') + url.query(QUrl::FullyDecoded);
+            if (url.hasFragment()) path += QLatin1Char('#') + url.fragment(QUrl::FullyDecoded);
+            // A relative path can't be a URL
+            return path.startsWith(QLatin1Char('/'))? QString(QUrl::fromLocalFile(path).toEncoded()) : path;
+        }
         return QString(url.toEncoded());
     }).to_string()
 }
@@ -628,5 +640,56 @@ pub fn report_lens_profile_usage(checksum: Option<String>) {
                 }
             });
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use test_case::test_case;
+    use gyroflow_core::filesystem;
+
+    /// `QUrl(QString)`, which is also how Qt 6.4's own file dialog makes the URL of a typed file name
+    fn encoded(url: &str) -> String { qurl_to_encoded(QUrl::from(QString::from(url))) }
+
+    // Qt's own file dialog, issue #1311
+    #[test_case("/home/user/Vidéos/Leona", "p1.mp4")]
+    #[test_case("/home/user/My videos", "a b.mp4")]
+    #[test_case("/home/user/Trip #1", "p1.mp4")]
+    #[test_case("/home/user/Trip #1", "clip #2.mp4")]
+    #[test_case("/home/user/What?", "really? #2 & 3+4=7.mp4")]
+    #[test_case("/home/user/50% off", "100%.mp4")]
+    #[test_case("/home/user/東京 🎥", "ナイト.mp4")]
+    fn path_without_scheme(folder: &str, filename: &str) {
+        // A path only has a URL on Windows if it has a drive
+        let drive = if cfg!(windows) { "C:" } else { "" };
+        let dialog_folder = if cfg!(windows) { format!("/C:{folder}") } else { folder.to_owned() };
+
+        let url = encoded(&format!("{dialog_folder}/{filename}"));
+        assert!(url.starts_with("file:///"), "{url}");
+        assert_eq!(filesystem::url_to_path(&url).replace('\\', "/"), format!("{drive}{folder}/{filename}"));
+        assert_eq!(filesystem::get_filename(&url), filename);
+        // Encoded once: this folder is stored in the settings
+        assert_eq!(filesystem::get_folder(&url), filesystem::path_to_url(&format!("{drive}{folder}/")));
+    }
+
+    #[test]
+    fn path_without_scheme_is_encoded_once() {
+        assert_eq!(encoded("/home/user/Vidéos/Leona/p1.mp4"), "file:///home/user/Vid%C3%A9os/Leona/p1.mp4");
+    }
+
+    #[test_case("", "")]
+    #[test_case("clip.mp4", "clip.mp4")]
+    #[test_case("Vidéo #1.mp4", "Vidéo #1.mp4")]
+    fn file_name_only(filename: &str, expected: &str) {
+        assert_eq!(encoded(filename), expected);
+    }
+
+    #[test_case("file:///home/user/Vid%C3%A9os/a%20b%231%3F.mp4")]
+    #[test_case("file:///home/user/100%25/Vid%25C3%25A9os/")]
+    #[test_case("file://server/share/a%20b.mp4")]
+    #[test_case("content://com.android.externalstorage.documents/tree/primary%3AMovies/document/primary%3AMovies%2Fa%20b.mp4")]
+    fn url_is_unchanged(url: &str) {
+        assert_eq!(encoded(url), url);
     }
 }
