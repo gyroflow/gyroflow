@@ -57,7 +57,8 @@ jobs:
           if [ -z "$id" ]; then echo "No $ARTIFACT artifact to take"; exit 0; fi
           rm -rf mdk-stored && mkdir mdk-stored
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > mdk-stored/artifact.zip
-          unzip -q mdk-stored/artifact.zip -d mdk-stored
+          # Git for Windows 2.56.1.windows.2 has no unzip
+          if [ "$RUNNER_OS" = Windows ]; then 7z x -y -omdk-stored mdk-stored/artifact.zip; else unzip -q mdk-stored/artifact.zip -d mdk-stored; fi
           tar -xf mdk-stored/mdk-sdk.tar -C mdk-stored
           stored=$(fetched mdk-stored/mdk-sdk/gyroflow-mdk.json)
           held=$(fetched ext/mdk-sdk/gyroflow-mdk.json)
@@ -69,12 +70,12 @@ jobs:
           fi
           rm -rf mdk-stored
 
-      - name: Prepare Vulkan SDK
-        uses: johnnynunez/setup-vulkan-sdk@v1
-        with:
-          vulkan-query-version: 1.4.304.1
-          vulkan-components: Vulkan-Headers
-          vulkan-use-cache: true
+      # qml-video-rs only needs the headers, from $VULKAN_SDK/include
+      - name: Prepare Vulkan headers
+        shell: bash
+        run: |
+          git clone --depth 1 -b vulkan-sdk-1.4.304.1 https://github.com/KhronosGroup/Vulkan-Headers.git "$GITHUB_WORKSPACE/VULKAN_SDK"
+          echo "VULKAN_SDK=$GITHUB_WORKSPACE/VULKAN_SDK" >> "$GITHUB_ENV"
 
       - name: Force qml-video-rs rebuild (UNIX)
         if: ${{ matrix.targets.os != 'windows-2022' }}
