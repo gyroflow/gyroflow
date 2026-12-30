@@ -362,6 +362,11 @@ impl StabilizationManager {
             gyro.file_url = url.to_string();
             gyro.file_metadata = Default::default();
         }
+        {
+            let mut params = self.params.write();
+            params.focal_length_base = Default::default();
+            params.focal_length_base_key = 0;
+        }
         self.invalidate_optical_measurements();
         self.invalidate_smoothing();
         self.invalidate_zooming();
@@ -630,6 +635,7 @@ impl StabilizationManager {
             h.write_usize(md.lens_params.len());
             h.write_usize(md.lens_positions.len());
             h.write_usize(md.lens_breathing.len());
+            h.write_u64(md.lens_breathing_fingerprint());
             h.write_u64(md.digital_zoom.unwrap_or_default().to_bits());
             h.write_u64(params.lens.get_checksum());
             h.write_usize(params.width);

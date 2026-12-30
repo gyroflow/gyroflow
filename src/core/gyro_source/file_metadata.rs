@@ -79,12 +79,14 @@ pub struct CameraStabData {
     pub ois_spline: splines::CatmullRom<nalgebra::Vector3<f64>>
 }
 
-// Lens breathing of one frame, see gyro_source::sony::breathing. `focal` is the lens's true focal length relative to
-// the one its metadata states (the focus position's state against the lens tables' reference), per band of the
-// capture area rows, linearly interpolated between the bands, as many as the frame's focus motion during the readout
-// needs (a single entry when the rows agree or the frame has no rolling-shutter table). `applied` is the
-// magnification the camera's own breathing compensation took out of the recorded picture by cropping it, `None`
-// when it didn't: a camera matrix made from the frame's capture area already has that crop in it, a fixed one hasn't
+// Lens breathing of one frame, see gyro_source::breathing and gyro_source::sony::breathing. `focal` is the lens's true
+// focal length relative to the one its metadata states (the focus position's state against the lens's reference focus),
+// per band along the readout axis of the capture area, linearly interpolated between the bands, as many as the frame's
+// focus motion during the readout needs (a single entry when the bands agree or the frame has no rolling-shutter table).
+// `crop_y` and `crop_h` hold the capture area's origin and extent along the readout axis (Y/height for vertical readout,
+// X/width for horizontal readout). `applied` is the relative magnification the camera's own breathing compensation took
+// out of the recorded picture by cropping it, `None` when it didn't: a camera matrix made from the frame's capture area
+// already has that crop in it, a fixed one hasn't
 #[derive(Default, Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
 pub struct BreathingFrame {
@@ -130,6 +132,7 @@ pub struct LensVariation {
     focal_length_mm: std::sync::OnceLock<bool>,
     per_frame_focal_length: std::sync::OnceLock<bool>,
     breathing: std::sync::OnceLock<bool>,
+    breathing_fingerprint: std::sync::OnceLock<u64>,
 }
 
 #[derive(Default, Clone, Debug, serde::Serialize, serde::Deserialize)]
@@ -237,6 +240,25 @@ impl FileMetadata {
         *self.lens_variation.breathing.get_or_init(|| {
             Self::varies(&mut self.lens_breathing.iter().flat_map(|b| b.focal.iter().map(|f| *f as f64).chain(b.focal.is_empty().then_some(1.0))))
                 || Self::varies(&mut self.lens_breathing.iter().filter(|b| !b.focal.is_empty()).map(|b| b.camera_scale(false)))
+        })
+    }
+    /// Fingerprint of `lens_breathing` (all frames' focal tables, applied scales and crop extents),
+    /// cached lazily so focal-length base cache keys distinguish replaced sidecars of equal length.
+    pub fn lens_breathing_fingerprint(&self) -> u64 {
+        *self.lens_variation.breathing_fingerprint.get_or_init(|| {
+            let mut h = super::optical_correction::Fnv::default();
+            h.eat(self.lens_breathing.len() as u64);
+            for b in &self.lens_breathing {
+                h.eat(b.focal.len() as u64);
+                for &v in &b.focal { h.eat(v.to_bits() as u64); }
+                match b.applied {
+                    Some(a) => { h.eat(1); h.eat(a.to_bits() as u64); }
+                    None => h.eat(0),
+                }
+                h.eat(b.crop_y.to_bits() as u64);
+                h.eat(b.crop_h.to_bits() as u64);
+            }
+            h.0
         })
     }
     /// More than 0.2% between the smallest and the largest value

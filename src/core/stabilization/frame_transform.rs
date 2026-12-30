@@ -104,6 +104,19 @@ impl FrameTransform {
         if params.framebuffer_inverted { 2.0 * crop_y + crop_h - y_sensor } else { y_sensor }
     }
 
+    /// Axis-aware position in sensor coordinates for per-row/per-column lens breathing lookup:
+    /// maps visual column `x` over `params.width` for horizontal readout (without vertical flip),
+    /// or visual row `y` over `params.height` for vertical readout (matching `sensor_row` when
+    /// `can_invert` is true).
+    fn breathing_sensor_pos(params: &ComputeParams, pos: f64, crop_origin: f64, crop_extent: f64, can_invert: bool) -> f64 {
+        if params.frame_readout_direction.is_horizontal() {
+            map_coord(pos, 0.0, params.width as f64, crop_origin, crop_origin + crop_extent)
+        } else {
+            let y_sensor = map_coord(pos, 0.0, params.height as f64, crop_origin, crop_origin + crop_extent);
+            if can_invert && params.framebuffer_inverted { 2.0 * crop_origin + crop_extent - y_sensor } else { y_sensor }
+        }
+    }
+
 
     /// Camera matrix, distortion coefficients, radial distortion limit, input stretches, focal length in millimetres,
     /// and where the camera matrix's focal length came from (see `get_lens_data_at_timestamp_with_metadata`)
@@ -432,10 +445,20 @@ impl FrameTransform {
                 Self::kernel_rotation(&quat, &image_rotation, params.framebuffer_inverted)
             };
             // Lens breathing: the row's focal length against the frame's, which the camera matrix has. The focus moving
-            // during the readout gives every row its own (`gyro_source::sony::breathing`); it's a change of the source
-            // lens's focal length, so it's applied where the lens images the ray, on the source side of the rotation
+            // during the readout gives every row its own (`gyro_source::sony::breathing`, `gyro_source::breathing`);
+            // it's a change of the source lens's focal length, so it's applied where the lens images the ray, on the
+            // source side of the rotation
             let bz = breathing
-                .map(|(b, centre)| b.focal_at_row(sensor_row(y, b.crop_y as f64, b.crop_h as f64)) / centre)
+                .map(|(b, centre)| {
+                    let pos = if rows > 1 {
+                        y as f64
+                    } else if params.frame_readout_direction.is_horizontal() {
+                        params.width as f64 / 2.0
+                    } else {
+                        params.height as f64 / 2.0
+                    };
+                    b.focal_at_row(Self::breathing_sensor_pos(params, pos, b.crop_y as f64, b.crop_h as f64, true)) / centre
+                })
                 .filter(|k| k.is_finite() && *k > 0.0)
                 .unwrap_or(1.0) as f32;
             [
@@ -570,10 +593,12 @@ impl FrameTransform {
                 // Looked up by the same index `at_timestamp` looks its matrices up by: the point's readout position
                 let readout_pos = if frame_readout_time.abs() > 0.0 {
                     (if params.frame_readout_direction.is_horizontal() { x } else { y }) as f64
+                } else if params.frame_readout_direction.is_horizontal() {
+                    params.width as f64 / 2.0
                 } else {
                     params.height as f64 / 2.0
                 };
-                let k = b.focal_at_row(Self::sensor_row(params, readout_pos, b.crop_y as f64, b.crop_h as f64)) / centre;
+                let k = b.focal_at_row(Self::breathing_sensor_pos(params, readout_pos, b.crop_y as f64, b.crop_h as f64, false)) / centre;
                 if k.is_finite() && k > 0.0 { bz = k as f32; }
             }
             (p, bz)

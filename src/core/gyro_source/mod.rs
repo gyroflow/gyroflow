@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright © 2021-2022 Adrian <adrian.eddy at gmail>
 
+mod breathing;
 mod file_metadata;
 mod imu_transforms;
 mod sony;
@@ -794,7 +795,8 @@ impl GyroSource {
         });
 
         let fr = input.frame_readout_time().unwrap_or_default();
-        let frame_readout_time = if fr != 0.0 { Some(if fr.abs() > 10000.0 { fr.abs() - 10000.0 } else { fr.abs() }) } else { None };
+        let unscaled_frame_readout_time = if fr != 0.0 { Some(if fr.abs() > 10000.0 { fr.abs() - 10000.0 } else { fr.abs() }) } else { None };
+        let frame_readout_time = unscaled_frame_readout_time;
         let frame_readout_direction = match frame_readout_direction_tag {
             Some(v) => ReadoutDirection::from(v),
             None => if fr < 0.0 {
@@ -983,7 +985,8 @@ impl GyroSource {
             // offset the frame continues, where a zero would move it by the whole offset against them
             time_offsets.report();
             md.per_frame_time_offsets = time_offsets.interpolate_within(&part_frames);
-            if input.camera_type() == "Sony" {
+            md.lens_breathing = breathing::compute(samples, &sample_frames, &part_frames, size, frame_readout_direction, unscaled_frame_readout_time);
+            if md.lens_breathing.is_empty() && input.camera_type() == "Sony" {
                 md.lens_breathing = sony::breathing::compute(samples, &sample_frames, &part_frames);
             }
             // Only a clip with corrections has the table (and misses any): without one on any frame, it would be all
@@ -2076,7 +2079,7 @@ fn gyroflow_proto_time_offset(tag_map: &GroupedTagMap, mapping: &FrameMapping, d
 /// either (a DNG's default crop, which Resolve applies and FFmpeg leaves out; the file names the other picture,
 /// `AlternativeFrameSize`, and where the frame is in it, `FrameOriginInAlternative`)
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum FrameMapping {
+pub(super) enum FrameMapping {
     /// The file doesn't say which frame its quantities are in, the video is that frame, or the video is none of the
     /// file's pictures at their aspect ratio: the quantities are taken as they are, the video's
     AsIs,
@@ -2097,7 +2100,7 @@ impl FrameMapping {
     /// How far off its aspect ratio a scaled copy of a frame can be, from rounding the scaled size
     const ASPECT_TOLERANCE: f64 = 0.02;
 
-    fn of(tag_map: &GroupedTagMap, video: (usize, usize)) -> Self {
+    pub(super) fn of(tag_map: &GroupedTagMap, video: (usize, usize)) -> Self {
         let (vw, vh) = (video.0 as f64, video.1 as f64);
         if !(vw > 0.0 && vh > 0.0) { return Self::AsIs; }
         let imager = tag_map.get(&GroupId::Imager);
@@ -2154,7 +2157,7 @@ impl FrameMapping {
 
     /// The sensor area the video shows, from the frame's origin and size: as many sensor pixels per frame pixel, over
     /// the frame pixels the video shows
-    fn capture_area(&self, origin: (f32, f32), size: (f32, f32)) -> ((f32, f32), (f32, f32)) {
+    pub(super) fn capture_area(&self, origin: (f32, f32), size: (f32, f32)) -> ((f32, f32), (f32, f32)) {
         match self {
             Self::Mapped { origin: o, frame, shown, .. } => {
                 let k = (size.0 as f64 / frame.0, size.1 as f64 / frame.1);
@@ -2166,7 +2169,7 @@ impl FrameMapping {
 
     /// The video's extent along the readout over the frame's: the part of the frame's readout time the rows (or the
     /// columns) the video shows take
-    fn readout_extent(&self, direction: ReadoutDirection) -> f64 {
+    pub(super) fn readout_extent(&self, direction: ReadoutDirection) -> f64 {
         match self {
             Self::Mapped { frame, shown, .. } => if direction.is_horizontal() { shown.0 / frame.0 } else { shown.1 / frame.1 },
             _ => 1.0,
@@ -2174,7 +2177,7 @@ impl FrameMapping {
     }
 
     /// How far the middle of what the video shows is from the frame's middle along the readout, in frame extents
-    fn centre_shift(&self, direction: ReadoutDirection) -> f64 {
+    pub(super) fn centre_shift(&self, direction: ReadoutDirection) -> f64 {
         match self {
             Self::Mapped { origin, frame, shown, .. } => {
                 let shift = if direction.is_horizontal() {

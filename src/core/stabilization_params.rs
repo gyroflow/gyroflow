@@ -144,7 +144,7 @@ pub struct StabilizationParams {
     pub focal_length_max_zoom_rate: f64,
     pub lens_metadata_delay_frames: i32, // how many frames the lens metadata lags the picture
 
-    pub lens_breathing_enabled: bool, // Sony lens breathing compensation, when the file carries the lens tables: the output holds the narrowest frame's field of view
+    pub lens_breathing_enabled: bool, // Lens breathing compensation, when the file carries breathing data (Sony or Gyroflow protobuf): the output holds the narrowest frame's field of view
 }
 impl Default for StabilizationParams {
     fn default() -> Self {

@@ -297,7 +297,7 @@ fn subsampling_error(table: &[f32], stride: usize) -> f32 {
 // The coarsest subsampling of `table` that reproduces it within `TABLE_TOLERANCE`: one value when the rows agree
 // to it, otherwise every 2^k-th row down to the full table. The subsampled rows keep their exact values, so the
 // largest row (the one the compensation makes room for) is still in it
-fn compact_table(table: &[f32]) -> Vec<f32> {
+pub(crate) fn compact_table(table: &[f32]) -> Vec<f32> {
     let full = table.len().saturating_sub(1);
     if full == 0 { return table.to_vec(); }
     let (min, max) = table.iter().fold((f32::MAX, f32::MIN), |(lo, hi), &v| (lo.min(v), hi.max(v)));
