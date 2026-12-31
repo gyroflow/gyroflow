@@ -7984,7 +7984,7 @@ checksum = "c1bbb9f3c5c463a01705937a24fdabc5047929ac764b2d5b9cf681c1f5041ed5"
 [[package]]
 name = "telemetry-parser"
 version = "0.4.0"
-source = "git+https://github.com/AdrianEddy/telemetry-parser.git?rev=6be8979#6be897912d4d9ddff3e45e8b099235a458fa3de0"
+source = "git+https://github.com/AdrianEddy/telemetry-parser.git?rev=d2bcd7c#d2bcd7cc9c7b233222f732b48bf9b40f9be1b624"
 dependencies = [
  "argh",
  "byteorder",
