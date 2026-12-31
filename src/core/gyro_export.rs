@@ -9,26 +9,24 @@ use std::sync::atomic::AtomicBool;
 pub fn export_full_metadata(gyro_url: &str, _stab: &Arc<crate::StabilizationManager>) -> Result<String, crate::GyroflowCoreError> {
     let mut file = filesystem::open_file(&gyro_url, false, false)?;
     let filesize = file.size;
-    let mut input = telemetry_parser::Input::from_stream(file.get_file(), filesize, &gyro_url, |_|(), Arc::new(AtomicBool::new(false)))?;
+    let input = telemetry_parser::Input::from_stream(file.get_file(), filesize, &gyro_url, |_|(), Arc::new(AtomicBool::new(false)))?;
 
     let mut output = Vec::new();
-    if let Some(ref mut samples) = input.samples {
-        output.reserve(samples.len());
-        for info in samples {
-            if info.tag_map.is_none() { continue; }
+    output.reserve(input.samples.len());
+    for info in &input.samples {
+        if info.tag_map.is_none() { continue; }
 
-            let mut groups = BTreeMap::new();
-            let groups_map = info.tag_map.as_ref().unwrap();
+        let mut groups = BTreeMap::new();
+        let groups_map = info.tag_map.as_ref().unwrap();
 
-            for (group, map) in groups_map {
-                let group_map = groups.entry(group).or_insert_with(BTreeMap::new);
-                for (tagid, info) in map {
-                    let value = serde_json::to_value(&info.value).unwrap();
-                    group_map.insert(tagid, value);
-                }
+        for (group, map) in groups_map {
+            let group_map = groups.entry(group).or_insert_with(BTreeMap::new);
+            for (tagid, info) in map {
+                let value = serde_json::to_value(&info.value).unwrap();
+                group_map.insert(tagid, value);
             }
-            output.push(groups);
         }
+        output.push(groups);
     }
     Ok(serde_json::to_string_pretty(&output)?)
 }

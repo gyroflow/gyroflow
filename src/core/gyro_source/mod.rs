@@ -484,19 +484,17 @@ impl GyroSource {
         let mut additional_data = serde_json::Value::Object(serde_json::Map::new());
 
         if input.camera_type() == "BlackBox" {
-            if let Some(ref mut samples) = input.samples {
-                let mut usable_logs = Vec::new();
-                for info in samples.iter() {
-                    log::info!("Blackbox log #{}: Timestamp {:.3} | Duration {:.3} | Data: {}", info.sample_index + 1, info.timestamp_ms / 1000.0, info.duration_ms / 1000.0, info.tag_map.is_some());
-                    if info.tag_map.is_some() && info.duration_ms > 0.0 {
-                        usable_logs.push(serde_json::Value::String(format!("{};{};{}", info.sample_index, info.timestamp_ms, info.duration_ms)));
-                    }
+            let mut usable_logs = Vec::new();
+            for info in &input.samples {
+                log::info!("Blackbox log #{}: Timestamp {:.3} | Duration {:.3} | Data: {}", info.sample_index + 1, info.timestamp_ms / 1000.0, info.duration_ms / 1000.0, info.tag_map.is_some());
+                if info.tag_map.is_some() && info.duration_ms > 0.0 {
+                    usable_logs.push(serde_json::Value::String(format!("{};{};{}", info.sample_index, info.timestamp_ms, info.duration_ms)));
                 }
-                if let Some(requested_index) = options.sample_index {
-                    samples.retain(|x| x.sample_index as usize == requested_index);
-                }
-                additional_data.as_object_mut().unwrap().insert("usable_logs".to_owned(), serde_json::Value::Array(usable_logs));
             }
+            if let Some(requested_index) = options.sample_index {
+                input.samples.retain(|x| x.sample_index as usize == requested_index);
+            }
+            additional_data.as_object_mut().unwrap().insert("usable_logs".to_owned(), serde_json::Value::Array(usable_logs));
         }
 
         let is_gyroflow_proto = input.parser_name() == "GyroflowProtobuf";
@@ -504,7 +502,8 @@ impl GyroSource {
         let mut video_mapping = None;
 
         // Get IMU orientation and quaternions
-        if let Some(ref samples) = input.samples {
+        let samples = &input.samples;
+        if !samples.is_empty() {
             let mut quats = TimeQuat::new();
             let mut grav = Vec::<Vector3<f64>>::new();
             let mut iori_map = TimeQuat::new();
@@ -716,7 +715,7 @@ impl GyroSource {
         let readings = util::imu_readings(&input, Some("XYZ".into())).unwrap_or_default();
         let reading_parts = segment_table.as_ref().map(|table| TrimSegments::new(table.clone(), &[], &[])).filter(|parts| parts.len() > 1).map(|parts| {
             let gyro: Vec<(i64, ReadingOrigin)> = readings.gyro.iter().map(|(t, (_, origin))| (*t, *origin)).collect();
-            let sample_parts = parts.sample_parts(input.samples.as_deref().unwrap_or_default(), &[(MotionSeries::Imu, &gyro), (MotionSeries::Orientations, &quat_origins)]);
+            let sample_parts = parts.sample_parts(&input.samples, &[(MotionSeries::Imu, &gyro), (MotionSeries::Orientations, &quat_origins)]);
             (parts, sample_parts)
         });
         let (mut raw_imu, origins) = readings.interpolated(|origin| reading_parts.as_ref().and_then(|(parts, sample_parts)| parts.part_of_reading(sample_parts, origin)));
@@ -727,7 +726,7 @@ impl GyroSource {
         let mut imu_origins: Vec<usize> = origins.iter().map(|x| x.sample).collect();
 
         // Sony: the metadata packets carry the gyro timing (offset and rate per frame), use it instead of a uniform spacing
-        let sony_packet_timed = input.camera_type() == "Sony" && input.samples.as_ref().map(|s| sony::retime_imu_from_packets(&mut raw_imu, &mut imu_origins, s)).unwrap_or(false);
+        let sony_packet_timed = input.camera_type() == "Sony" && sony::retime_imu_from_packets(&mut raw_imu, &mut imu_origins, &input.samples);
         if sony_packet_timed { log::debug!("Sony gyro samples re-timed from the metadata packets"); }
         // Where each reading came from, in the readings' order. Sony's readings come with their frame's sample, none
         // with a frame of its own, and re-timing them can reorder them, with their samples
@@ -786,7 +785,7 @@ impl GyroSource {
         // The segments of a video cut from recordings, and the parts of its readings that their samples and frames tell
         let trim_segments = segment_table.map(|table| {
             let imu: Vec<(i64, ReadingOrigin)> = raw_imu.iter().map(|x| motion_key(x.timestamp_ms)).zip(imu_origins.iter().copied()).collect();
-            let mut segments = TrimSegments::new(table, input.samples.as_deref().unwrap_or_default(), &[(MotionSeries::Imu, &imu), (MotionSeries::Orientations, &quat_origins)]);
+            let mut segments = TrimSegments::new(table, &input.samples, &[(MotionSeries::Imu, &imu), (MotionSeries::Orientations, &quat_origins)]);
             segments.metadata_us = metadata_us;
             segments.unplaced = unplaced;
             segments.motion_unplaced = !input.readings_at_table_frames();
@@ -848,7 +847,8 @@ impl GyroSource {
         let is_red = input.camera_type() == "RED" || input.camera_type() == "RED RAW";
         let legacy_red_offset = options.project_version > 0 && options.project_version < 4;
         let (mut red_has_frames, mut red_clip_exposure) = (false, None);
-        if let Some(ref samples) = input.samples {
+        let samples = &input.samples;
+        if !samples.is_empty() {
             // The frame each sample describes (`frame_of_sample`), among the frames the clip can have: one numbered
             // past them is a broken one, which would size every table (`per_frame::frame_limit`)
             let mut sample_frames: Vec<Option<usize>> = samples.iter().map(|info| frame_of_sample(&input, info)).collect();

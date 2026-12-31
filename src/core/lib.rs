@@ -409,7 +409,10 @@ impl StabilizationManager {
         let cancel_flag2 = cancel_flag.clone();
         let mut md = match GyroSource::parse_telemetry_file(stream, filesize, &url, &parse_options, size, fps, progress_cb, cancel_flag2) {
             Ok(md) => md,
+            // Replaced by the next video, whose own load tells of its errors
+            Err(_) if cancel_flag.load(SeqCst) => return Ok(()),
             Err(e) => {
+                ::log::warn!("No motion data read from {url}: {e}");
                 // A video without motion data still has its frame times
                 store_frame_times();
                 // A video without motion data of its own still has its segments, when it was cut from recordings: the
@@ -423,7 +426,7 @@ impl StabilizationManager {
                 return Err(e);
             }
         };
-        // The parsers return what they read until then, but a cancelled load (eg. replaced by the next video) mustn't set any of it
+        // A load cancelled since (eg. replaced by the next video) mustn't set any of it
         if cancel_flag.load(SeqCst) { return Ok(()); }
         store_frame_times();
         // The rate the file's motion data was captured at, when the video presents its frames at another one. A
