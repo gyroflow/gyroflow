@@ -17,12 +17,12 @@ DistributionProvisioningName  := "Gyroflow dist"
 
 AppBundle := ProjectDir / "_deployment/_binaries/ios/Payload/Gyroflow.app"
 
-QtVersionIOS := "6.7.3"
+QtVersionIOS := "6.11.3"
 
 IPHONESDK := `xcode-select -p` + "/Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS.sdk"
-export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios := "--target=arm64-apple-ios -arch arm64 -miphoneos-version-min=14 -isysroot " + IPHONESDK
+export BINDGEN_EXTRA_CLANG_ARGS_aarch64_apple_ios := "--target=arm64-apple-ios -arch arm64 -miphoneos-version-min=17 -isysroot " + IPHONESDK
 export CFLAGS_aarch64_apple_darwin := "-mmacosx-version-min=10.15"
-export IPHONEOS_DEPLOYMENT_TARGET := "14.0"
+export IPHONEOS_DEPLOYMENT_TARGET := "17.0" # Minimum of Qt 6.11
 
 export CXXFLAGS_aarch64_apple_ios := "-Wno-error=implicit-function-declaration"
 export CFLAGS_aarch64_apple_ios   := "-Wno-error=implicit-function-declaration"
@@ -35,7 +35,7 @@ export CFLAGS_aarch64_apple_ios   := "-Wno-error=implicit-function-declaration"
 install-deps:
     #!/bin/bash
     set -e
-    brew install p7zip pkg-config ios-deploy
+    brew install p7zip pkg-config ios-deploy cmake ninja
     brew list python &>/dev/null || brew install python
     rustup target add aarch64-apple-ios
     xcode-select --install || true
@@ -61,9 +61,16 @@ install-deps:
         python3 -m aqt install-qt mac desktop {{QtVersionIOS}}
         python3 -m aqt install-qt mac ios {{QtVersionIOS}}
 
-        # Replace the Qt Quick Dialogs file with a patch to fix the file selection bug
-        rm -f {{ExtDir}}/{{QtVersionIOS}}/ios/lib/libQt6QuickDialogs2.a
-        curl -L https://api.gyroflow.xyz/sdk/Qt-ios-{{QtVersionIOS}}-libQt6QuickDialogs2.a -o {{ExtDir}}/{{QtVersionIOS}}/ios/lib/libQt6QuickDialogs2.a
+        if [ "{{QtVersionIOS}}" == "6.7.3" ]; then
+            # Replace the Qt Quick Dialogs file with a patch to fix the file selection bug
+            rm -f {{ExtDir}}/{{QtVersionIOS}}/ios/lib/libQt6QuickDialogs2.a
+            curl -L https://api.gyroflow.xyz/sdk/Qt-ios-{{QtVersionIOS}}-libQt6QuickDialogs2.a -o {{ExtDir}}/{{QtVersionIOS}}/ios/lib/libQt6QuickDialogs2.a
+        fi
+    fi
+
+    # Qt >= 6.8: classic library layout and the iOS platform plugin patched for UIScene (iPhone Duo inner display)
+    if [ "{{QtVersionIOS}}" != "6.7.3" ]; then
+        {{ProjectDir}}/_scripts/ios_qt_patch.sh {{QtVersionIOS}} {{ExtDir}}
     fi
 
     if [ ! -f "{{ExtDir}}/vcpkg/installed/arm64-ios/lib/libopencv_core4.a" ]; then

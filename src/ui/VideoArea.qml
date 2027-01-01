@@ -644,7 +644,8 @@ Item {
     Item {
         id: vidParentParent;
         width: parent.width;
-        height: parent.height - (root.fullScreen || window.isMobileLayout? 0 : tlcol.height);
+        // On large phones the video sits above the timeline instead of under it, so resizing the timeline resizes the video
+        height: parent.height - (root.fullScreen || (window.isMobileLayout && !window.isLargePhoneLayout)? 0 : tlcol.height);
 
         Grid {
             readonly property bool vertical: vidParentParent.height - vidParent.height * 2 > vidParentParent.width - vidParent.width * 2;
